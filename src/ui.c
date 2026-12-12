@@ -135,7 +135,7 @@ static void scene_plateau(void) {                              // salon de l'aut
     static const Sprite *f[25] = {&spr_tour_00,&spr_tour_01,&spr_tour_02,&spr_tour_03,&spr_tour_04,&spr_tour_05,&spr_tour_06,&spr_tour_07,&spr_tour_08,&spr_tour_09,&spr_tour_10,&spr_tour_11,&spr_tour_12,&spr_tour_13,&spr_tour_14,&spr_tour_15,&spr_tour_16,&spr_tour_17,&spr_tour_18,&spr_tour_19,&spr_tour_20,&spr_tour_21,&spr_tour_22,&spr_tour_23,&spr_tour_24};
     int k = T / 9 % 48, flip = k > 24, cx = 120, cy = 63; float a = T / 9.0f * .1309f; studio(50, 92); clip_set(0, 11, SW, 92);
     for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j + 4, K); }
-    for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j, isnight ? N(1) : W(2)); if (w > 8) hline(cx - w + 6, cx + w - 6, cy + j, isnight ? N(2) : W(4)); }
+    for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j, isnight ? N(1) : N(4)); if (w > 8) hline(cx - w + 6, cx + w - 6, cy + j, isnight ? N(2) : N(6)); }
     for (int i = 0; i < 24; i++) { float q = a + i * .2618f; px(cx + cosf(q) * 81, cy + sinf(q) * 17, isnight ? Y(5) : N(1)); if (!(i % 6)) line(cx + cosf(q) * 70, cy + sinf(q) * 14.5f, cx + cosf(q) * 78, cy + sinf(q) * 16.4f, 1, isnight ? Y(6) : A(5)); }   // reperes qui tournent avec la voiture
     spr_feux(f[flip ? 48 - k : k], cx - f[0]->w / 2, cy - 45, flip, isnight && (k < 11 || k > 37), 0); pluie(50, 92); clip_reset();
 }
@@ -234,7 +234,7 @@ static void facade_neon(int eqt) {                             // autoradio de t
     }
     int pos = au_pos(); mmss(b, pos); int tw = 0; for (char *p = b; *p; p++) tw += *p == ':' ? 5 : 9; seg7(233 - tw, 97, 7, 11, 2, b, A(6), N(0));
     if (eqt > 0) { sprintf(b, "SON %s", eq_names[cfg.eq]); text8(8, 97, b, Y(7)); } else text8_fit(8, 97, 216 - tw, now.title, N(7), T);
-    artiste(8, 106, 28, A(5)); int x = 124; if (favori()) coeur(x, 105, R(6)); x += 11; if (cfg.shuffle) { text3(x, 106, "ALEA", Y(5)); } x += 20; if (cfg.repeat) text3(x, 106, cfg.repeat == 2 ? "REP 1" : "REP", Y(5)); if (au_paused && T / 25 & 1) text3(186 - 4, 106, "PAUSE", R(6));
+    artiste(8, 106, 28, A(5)); int x = 124; if (favori()) coeur(x, 105, R(6)); x += 11; if (cfg.shuffle) { text3(x, 106, "ALEA", Y(5)); } x += 20; if (au_paused) { if (T / 25 & 1) text3(x, 106, "PAUSE", R(6)); } else if (cfg.repeat) text3(x, 106, cfg.repeat == 2 ? "REP 1" : "REP", Y(5));
     hline(8, 231, 133, N(1)); if (now.ms) { int w = (long long)pos * 223 / now.ms; hline(8, 8 + w, 133, A(6)); rect(8 + w - 1, 132, 3, 3, N(7)); }
 }
 static void scr_k7(int hit, int held, float dt) {
