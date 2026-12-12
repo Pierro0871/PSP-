@@ -20,12 +20,12 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 
 | Écran | Touches |
 |---|---|
-| Partout | L / R : changer d'écran. START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
+| Partout | L / R : changer d'écran (l'écran glisse). L et R ensemble : menu rapide (son, guidage, gros affichage, éclairage, décor, aléatoire, écran de nuit). START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
 | K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant, intérieur, oscilloscope, plasma, barres) |
-| DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou mettre le titre en favori une fois le disque ouvert |
-| CARTE | Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
+| DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Gauche / droite : lettre précédente ou suivante dans la liste des disques. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou mettre le titre en favori une fois le disque ouvert |
+| CARTE | Gauche / droite : morceau précédent ou suivant (mini-lecteur en bas à gauche). Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
 | BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein, puis journal des trajets, où X montre la trace sur la carte |
-| RÉGLAGES | Haut / bas, gauche / droite : changer. Voiture, cadrans, jour / nuit, décor, façade, son, GPS, carte |
+| RÉGLAGES | Triangle / carré : rubrique suivante ou précédente (VOITURE, SON, GPS, ROUTE, DÉMO). Haut / bas, gauche / droite : changer |
 
 ## Musique
 
@@ -44,10 +44,18 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 - **Bandeau** : distance, sens, nom de la rue et manœuvre d'après. Quand deux virages se suivent de près, la voix enchaîne : « tournez à droite, puis tournez à gauche ».
 - **Zones de danger** : une alerte à l'entrée d'une zone large (600 m de large au moins, 2 km hors agglomération, 4 km sur autoroute). La position exacte des radars n'est ni affichée ni enregistrée dans la carte, car les avertisseurs de radars sont interdits en France. Il faut refaire la carte avec la nouvelle version de l'outil. À couper dans RÉGLAGES.
 - **Diagnostic** : RÉGLAGES → Diagnostic GPS. L'appli relance le PSP-290, montre à quelle étape ça bloque, et écrit `PSP/GAME/PROBE/diagnostic.txt`. Ta position n'y figure pas.
-- **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, stations-service, parkings, garages.
+- **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, stations-service, parkings, garages, et « Voir tout le trajet » (X sur la carte revient sur la voiture).
 - **Étapes** : choisis un lieu pendant un trajet, l'appli propose de l'ajouter en étape. Quatre au maximum, à retirer avec carré dans « Étapes du trajet ».
 - **Trajet** : RAPIDE, COURT ou SANS AUTOROUTE. Ce dernier évite les autoroutes autant que possible, sans les interdire.
 - **Interdictions de tourner** : respectées quand elles figurent dans OpenStreetMap. Une carte faite avec l'ancienne version de l'outil ne les contient pas, ni les parkings et garages : refais-la.
+
+## Démo
+
+RÉGLAGES → rubrique DÉMO, pour tout essayer à l'arrêt. Une touche arrête la démo et remet tes réglages.
+
+- **Visite guidée** : décors, météo, façades, disques, carte, bord, gros affichage, menu rapide et écran de veille, trois secondes chacun.
+- **Trajet simulé** : la source GPS passe en DÉMO et la voiture roule vers un point de la carte. Remets PSP-290 dans GPS ensuite.
+- **Écouter la voix**, **Alertes** (vitesse, zone de danger, pause, plein), **Contact coupé** (compte à rebours de 10 s, sans mise en veille), **Écran de veille**, **Revoir le lancement**.
 
 ## Ambiance
 

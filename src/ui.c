@@ -5,12 +5,13 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "gfx.h"
 #include "app.h"
 #include "ui.h"
 
 enum { S_K7, S_DISC, S_MAP, S_DASH, S_SET, NSCREEN };
-static int scr, T, toast_t, veille; static float fps = 60;
+static int scr, T, toast_t, veille, volet; static float fps = 60;
 static float roadpos;
 static char t1[96], t2[96];
 enum { NSCENE = 8 };                                            // 5 a 7 : visualiseurs plein ecran
@@ -307,10 +308,11 @@ static void topbar(void) {
     sprintf(b, "%02d:%02d", d.hour, d.minute); text3(SW - 21, 3, b, Y(6));
     int bat = scePowerIsBatteryExist() ? scePowerGetBatteryLifePercent() : 0;
     if (bat < 0) bat = 0;
-    x = SW - 38; frame(x, 2, 12, 7, N(5)); rect(x + 12, 4, 1, 3, N(5)); rect(x + 2, 4, bat * 8 / 100, 3, bat < 20 ? R(5) : G(5));
+    x = SW - 38; if (scePowerIsBatteryExist()) { sprintf(b, "%d%%", bat > 100 ? 100 : bat); text3(x - 2 - w3(b), 3, b, bat < 20 ? R(6) : N(6)); }
+    frame(x, 2, 12, 7, N(5)); rect(x + 12, 4, 1, 3, N(5)); rect(x + 2, 4, bat * 8 / 100, 3, bat < 20 ? R(5) : G(5));
     if (scePowerIsPowerOnline()) { line(x + 7, 2, x + 4, 5, 1, Y(7)); line(x + 4, 5, x + 7, 5, 1, Y(7)); line(x + 7, 5, x + 4, 8, 1, Y(7)); }
     int c = gps.state == GPS_FIX ? G(5) : gps.state == GPS_SEARCH || gps.state == GPS_INIT ? (T / 20 & 1 ? Y(5) : N(2)) : gps.state == GPS_OFF ? N(2) : R(5);
-    text3(SW - 54, 3, "GPS", c);
+    text3(SW - 72, 3, "GPS", c);
 }
 
 static int grand, gros_ici;                                     // gros affichage voulu ; dessine sur cette image
@@ -497,13 +499,38 @@ enum { NFIXE = 4 };                                              // tout, favori
 static void cle(int src, char *b) {                             // nom de la file d'attente, voir lib_queue
     if (src >= NFIXE && src < NFIXE + nlists) snprintf(b, 256, "L%s", lists[src - NFIXE]); else strcpy(b, src == 1 ? "F" : src == 2 ? "P" : src == 3 ? "M" : "D");
 }
+static int initiale(const char *s) {                           // premiere lettre sans accent ; '#' pour un chiffre
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        int c = *p; if (c == 0xc3 && p[1]) c = *++p + 0x40;     // UTF-8 latin
+        if (c >= 0xe0) c -= 0x20;
+        if (c >= 0xc0 && c <= 0xdd) c = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUY"[c - 0xc0];
+        if (c >= 'a' && c <= 'z') c -= 32;
+        if (c >= 'A' && c <= 'Z') return c;
+        if (c >= '0' && c <= '9') return '#';
+    }
+    return '#';
+}
 static void scr_disc(int hit, int rep) {
     static int lvl, cur[2], top[2], src, *lst, nl, rt = -1, rms; char b[260], c[32]; const int rows = 9;
     if (disc_find) { scr_find(hit, rep); return; }
     grid_bg();
     if (!ntracks) { header("DISQUES", ""); text8(20, 60, "Aucun morceau trouv\xe9", N(6)); text3(20, 74, "COPIE DES MP3, FLAC OU WAV SUR LA CARTE MEMOIRE", N(4)); return; }
     if (!lst && !(lst = malloc((ntracks + 50) * sizeof *lst))) return;
-    int fix = NFIXE + nlists, auj = jr_now(), n = lvl ? nl : fix + ndirs, go = -1;
+    int fix = NFIXE + nlists, auj = jr_now(), n = lvl ? nl : fix + ndirs, go = -1; static int lettre, lettre_t;
+    if (!lvl && rep & (B_LEFT | B_RIGHT) && ndirs) {             // gauche / droite : lettre precedente ou suivante parmi les disques
+        int k = cur[0], d = rep & B_RIGHT ? 1 : -1;
+        if (k < fix) k = d > 0 ? fix : fix + ndirs - 1, lib_name(dirs[k - fix].path, b, 120);
+        else {
+            lib_name(dirs[k - fix].path, b, 120); int l = initiale(b);
+            if (d > 0) { while (k + 1 < fix + ndirs) { lib_name(dirs[++k - fix].path, b, 120); if (initiale(b) != l) break; } }
+            else {
+                while (k > fix) { lib_name(dirs[k - 1 - fix].path, b, 120); if (initiale(b) != l) break; k--; }      // debut du groupe
+                if (k == cur[0] && k > fix) { lib_name(dirs[--k - fix].path, b, 120); l = initiale(b); while (k > fix) { lib_name(dirs[k - 1 - fix].path, b, 120); if (initiale(b) != l) break; k--; } }
+            }
+        }
+        cur[0] = k; lib_name(dirs[k - fix].path, b, 120); lettre = initiale(b); lettre_t = 50;
+        rep &= ~(B_LEFT | B_RIGHT); if (top[0] > k) top[0] = k; if (k >= top[0] + rows) top[0] = k - rows + 1;
+    }
     move(&cur[lvl], &top[lvl], n, rows, rep);
     if (hit & B_TRI) { disc_find = 1; return; }
     if (hit & B_X && lvl) go = cur[1];
@@ -544,6 +571,7 @@ static void scr_disc(int hit, int rep) {
         }
     }
     scrollbar(25, 108, n, rows, top[lvl]);
+    if (lettre_t > 0 && !lvl) { lettre_t--; char l[2] = {lettre, 0}; panel(SW - 52, 52, 40, 40, N(1)); text_big(SW - 44, 60, l, 3, Y(6)); }
 }
 
 // ---------- carte ----------
@@ -561,6 +589,15 @@ static int trace_ouvre(const Trip *t) {                        // centre la cart
     for (int i = 0; i < trace_n; i++) { Node *p = &trace[i]; if (p->x < x0) x0 = p->x; if (p->x > x1) x1 = p->x; if (p->y < y0) y0 = p->y; if (p->y > y1) y1 = p->y; }
     panx = (x0 + x1) / 2; pany = (y0 + y1) / 2; panning = 1; float k = world_mpu(pany); cfg.zoom = 0; while (cfg.zoom < 9 && ((x1 - x0) * k / zooms[cfg.zoom] > 200 || (y1 - y0) * k / zooms[cfg.zoom] > 84)) cfg.zoom++;
     jr_date(t->t0, &y, &m, &d); sprintf(trace_nom, "%02d/%02d %02d:%02d  %d.%d KM", d, m, t->t0 / 60 % 24, t->t0 % 60, t->m / 1000, t->m / 100 % 10); return 1;
+}
+static int vue_zoom = -1;
+static void vue_trajet(void) {                                // tout le trajet restant a l'ecran, la voiture comprise
+    if (rt_state != RT_OK || rt_n < 2) { ui_toast("Pas de trajet", "CHOISIS UNE DESTINATION"); return; }
+    int x0 = 1 << 30, y0 = x0, x1 = -x0, y1 = -x0, a = rt_seg > 0 && rt_seg < rt_n ? rt_seg : 0;
+    for (int i = a; i <= rt_n; i++) { int x = i < rt_n ? rt_pts[i].x : car_x, y = i < rt_n ? rt_pts[i].y : car_y; if (i == rt_n && !car_ok) break; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (vue_zoom < 0) vue_zoom = cfg.zoom; panx = (x0 + x1) / 2; pany = (y0 + y1) / 2; panning = 1; float k = world_mpu(pany); cfg.zoom = 0;
+    while (cfg.zoom < 9 && ((x1 - x0) * k / zooms[cfg.zoom] > 200 || (y1 - y0) * k / zooms[cfg.zoom] > 84)) cfg.zoom++;
+    ui_toast("Vue du trajet", "X : REVENIR SUR LA VOITURE");
 }
 static void draw_trace(const View *v) {
     if (!trace) return; clip_set(0, 11, SW, SH - 12); float mpu = world_mpu(v->cy), lim = 300 * v->mpp / mpu, pas = 2 * v->mpp / mpu; int sx, sy;
@@ -672,9 +709,9 @@ static void save_fav(void) {
 static void scr_menu(int hit, int rep) {
     char b[48];
     if (menu == 1) {
-        static const char *it[11] = {"Chercher une adresse", "Derniers trajets", "Mes favoris", "Stations-service", "Parkings", "Garages", "\xc9tapes du trajet", "Enregistrer ce lieu", "Trajet", "Arr\xeater le guidage", "Vue 2D / Mode 7"}, *rm[3] = {"RAPIDE", "COURT", "SANS AUTOROUTE"};
-        popup_list("MENU GPS", 11, rep); scrollbar_at(204, 37, 83, 11, 7, mtop);
-        for (int i = 0; i < 11; i++) popup_row(i, it[i], i == 8 ? rm[cfg.route] : "");
+        static const char *it[12] = {"Chercher une adresse", "Derniers trajets", "Mes favoris", "Stations-service", "Parkings", "Garages", "\xc9tapes du trajet", "Enregistrer ce lieu", "Trajet", "Arr\xeater le guidage", "Vue 2D / Mode 7", "Voir tout le trajet"}, *rm[3] = {"RAPIDE", "COURT", "SANS AUTOROUTE"};
+        popup_list("MENU GPS", 12, rep); scrollbar_at(204, 37, 83, 12, 7, mtop);
+        for (int i = 0; i < 12; i++) popup_row(i, it[i], i == 8 ? rm[cfg.route] : "");
         if (hit & B_X) switch (mcur) {
             case 0: menu = 0; if (map_ok) search_on = 1; else ui_toast("Aucune carte", "VOIR LE GUIDE : TOOLS/MAKE_MAP.PY"); break;
             case 1: menu = 4; mcur = mtop = 0; break;
@@ -685,6 +722,7 @@ static void scr_menu(int hit, int rep) {
             case 8: cfg.route = (cfg.route + 1) % 3; if (cfg.going && rt_state != RT_NONE) leg(); break;      // recalcule tout de suite
             case 9: guide_end(); menu = 0; break;
             case 10: cfg.mode7 ^= 1; menu = 0; break;
+            case 11: menu = 0; vue_trajet(); break;
         } else if (hit & (B_O | B_TRI)) menu = 0;
     } else if (menu == 5) {
         popup_list("DEJA EN ROUTE", 2, rep); popup_row(0, "Ajouter une \xe9tape", ""); popup_row(1, "Remplacer le trajet", "");
@@ -859,7 +897,8 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
     if (h2 & B_LEFT) au_next(-1);
     if (h2 & B_RIGHT) au_next(1);
     if (h2 & B_SQ) cfg.mode7 ^= 1;
-    if (h2 & B_X) panning = 0;
+    if (h2 & B_X) { panning = 0; if (vue_zoom >= 0) cfg.zoom = vue_zoom; }
+    if (!panning) vue_zoom = -1;
     float z = zooms[cfg.zoom]; if (mz == 0) mz = z;
     mz += (z - mz) * (dt * 9 > 1 ? 1 : dt * 9);
     if (!menu && (lx || ly)) {
@@ -904,6 +943,12 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
     if (trace) { panel(3, 14, 184, 18, N(1)); text8(8, 19, trace_nom, Y(6)); panel(SW - 49, 14, 46, 18, N(1)); text3(SW - 42, 21, "O FERMER", N(6)); } else guidance(h2);
     zone_badge(3, trace ? 34 : rt_state == RT_OK ? 58 : rt_state == RT_NONE ? 14 : 34);
     if (trace) goto menus;
+    if (au_index >= 0 && !menu) {                               // mini-lecteur : gauche / droite changent de morceau
+        char t[40]; int y = SH - 25, w = 134; snprintf(t, 26, "%s", now.title[0] ? now.title : "SANS TITRE");
+        panel(3, y, w, 12, N(0)); if (au_paused) { rect(7, y + 3, 2, 6, Y(6)); rect(11, y + 3, 2, 6, Y(6)); } else for (int i = 0; i < 4; i++) rect(7 + i, y + 3 + i, 1, 7 - 2 * i, Y(6));
+        text3(17, y + 3, t, N(7)); text3(3 + w - 4 - w3("< >"), y + 3, "< >", N(4));
+        int ms = now.ms > 0 ? now.ms : 0, p = au_pos(); rect(17, y + 9, w - 34, 1, N(1)); if (ms) rect(17, y + 9, (w - 34) * (p < ms ? p : ms) / ms, 1, A(5));
+    }
     panel(SW - 49, 14, 46, 24, N(0)); sprintf(b, "%3d", (int)(car_kmh + .5f)); seg7(SW - 46, 18, 10, 16, 2, b, al ? R(6) : L_HOT, N(1)); text3(SW - 9, 20, "K", N(4)); text3(SW - 9, 27, "H", N(4));
     if (limit) limit_sign(SW - 13, 49, limit, al);
 
@@ -1081,19 +1126,28 @@ static void scr_diag(int hit) {
     for (int i = 0; i < gps.nsat && i < 12; i++) { int h = gps.sat[i].snr * 22 / 50; h = h > 22 ? 22 : h < 1 ? 1 : h; rect(x + i * 8, 92 - h, 6, h, gps.sat[i].used ? G(5) : N(3)); }
     panel(4, 99, 232, 33, p == DG_OK ? G(1) : p == DG_ERREUR || p == DG_ABSENT ? R(1) : N(1)); text3(9, 103, diag_avis(0), N(7)); text3(9, 111, diag_avis(1), Y(6)); text3(9, 123, "RAPPORT : DIAGNOSTIC.TXT, DANS LE DOSSIER DE L'APPLI", N(5));
 }
-enum { O_CAR, O_PAINT, O_THEME, O_NIGHT, O_SCENE, O_METEO, O_FACADE, O_SCAN, O_EQ, O_FADER, O_FONDU, O_LOUD, O_SHUF, O_REP, O_LRC, O_GROS, O_ECRAN, O_AUTO, O_OFF, O_GPS, O_DIAG, O_MAP, O_VIEW, O_ALERT, O_ZONE, O_PAUSE, O_TRACE, O_BEEP, O_CONSO, O_TANK, O_ODO, O_HELP, NOPT };
+static void demo_go(int k); static int rub_tab;
+enum { O_CAR, O_PAINT, O_THEME, O_NIGHT, O_SCENE, O_METEO, O_FACADE, O_SCAN, O_EQ, O_FADER, O_FONDU, O_LOUD, O_SHUF, O_REP, O_LRC, O_GROS, O_ECRAN, O_AUTO, O_OFF, O_GPS, O_DIAG, O_MAP, O_VIEW, O_ALERT, O_ZONE, O_PAUSE, O_TRACE, O_BEEP, O_CONSO, O_TANK, O_ODO, O_HELP, O_DTOUR, O_DTRAJ, O_DVOIX, O_DALERT, O_DCONTACT, O_DVEILLE, O_DINTRO, NOPT };
 static void scr_set(int hit, int rep, float dt_) {
     static int cur, top, help, sure, sub;
     static const char *lab[NOPT] = {"Couleur Probe", "Peinture perso", "Cadrans", "\xc9" "clairage", "D\xe9" "cor K7", "Ambiance", "Fa\xe7" "ade", "Lignes CRT", "Son", "\xc9galiseur", "Fondu", "Volume route", "Lecture al\xe9" "atoire", "R\xe9p\xe9tition", "Paroles", "Gros affichage", "\xc9" "cran de veille", "D\xe9marrage auto", "Arr\xeat contact coup\xe9",
-        "Source GPS", "Diagnostic GPS", "Carte", "Vue carte", "Alerte vitesse", "Zones de danger", "Rappel de pause", "Trace du trajet", "Guidage sonore", "Consommation", "R\xe9servoir", "Compteur \xe0 z\xe9ro", "Aide"};
+        "Source GPS", "Diagnostic GPS", "Carte", "Vue carte", "Alerte vitesse", "Zones de danger", "Rappel de pause", "Trace du trajet", "Guidage sonore", "Consommation", "R\xe9servoir", "Compteur \xe0 z\xe9ro", "Aide", "Visite guid\xe9" "e", "Trajet simul\xe9", "\xc9" "couter la voix", "Alertes", "Contact coup\xe9", "\xc9" "cran de veille", "Revoir le lancement"};
     static const char *th[4] = {"VERT", "AMBRE", "ROUGE", "BLEU"}, *ca[7] = {"ROUGE", "BLANC", "NOIR", "BLEU", "VERT", "ARGENT", "PERSO"}, *me[5] = {"STUDIO", "REFLETS", "PLUIE", "NEIGE", "BROUILLARD"}, *pa[3] = {"NON", "BANDEAU", "PLEIN ECRAN"}, *ec[4] = {"NON", "2 MIN", "5 MIN", "10 MIN"}, *fa[3] = {"FORD", "ALU", "NEON"}, *gu[3] = {"MUET", "BIPS", "VOIX"},
         *const *ni = nuits, *sc[NSCENE] = {"ARRIERE", "PROFIL", "CASSETTE", "PLATEAU", "INTERIEUR", "OSCILLOSCOPE", "PLASMA", "BARRES"}, *gr[3] = {"NON", "EN ROULANT", "TOUJOURS"}, *oo[2] = {"NON", "OUI"}, *rp[3] = {"NON", "TOUT", "1 TITRE"}, *gp[3] = {"COUPE", "PSP-290", "DEMO"};
     if (diag_on) { scr_diag(hit); return; }
     if (help) { scr_help(); if (hit & (B_O | B_X)) help = 0; return; }
     if (sub) { if (!(sub == 1 ? scr_eq(hit, rep) : scr_paint(hit, rep))) sub = 0; return; }
+    // rubriques : triangle suivante, carre precedente ; chaque rubrique garde sa ligne
+    static const signed char rub[5][10] = {{O_CAR, O_PAINT, O_NIGHT, O_THEME, O_SCENE, O_METEO, O_FACADE, O_SCAN, -1}, {O_EQ, O_FADER, O_FONDU, O_LOUD, O_SHUF, O_REP, O_LRC, -1},
+        {O_GPS, O_DIAG, O_MAP, O_VIEW, O_BEEP, O_ALERT, O_ZONE, O_TRACE, -1}, {O_GROS, O_PAUSE, O_ECRAN, O_AUTO, O_OFF, O_CONSO, O_TANK, O_ODO, O_HELP, -1},
+        {O_DTOUR, O_DTRAJ, O_DVOIX, O_DALERT, O_DCONTACT, O_DVEILLE, O_DINTRO, -1}};
+    static const char *rnom[5] = {"VOITURE", "SON", "GPS", "ROUTE", "DEMO"}; static int rc[5], rt[5]; int tab = rub_tab;
+    if (hit & (B_TRI | B_SQ)) { rc[tab] = cur; rt[tab] = top; rub_tab = tab = (tab + (hit & B_TRI ? 1 : 4)) % 5; cur = rc[tab]; top = rt[tab]; sure = 0; }
+    int nr = 0; while (rub[tab][nr] >= 0) nr++;
     int d = rep & B_RIGHT || hit & B_X ? 1 : rep & B_LEFT ? -1 : 0;
-    move(&cur, &top, NOPT, 8, rep & (B_UP | B_DOWN));
-    if (d) switch (cur) {
+    move(&cur, &top, nr, 8, rep & (B_UP | B_DOWN));
+    int id = rub[tab][cur];
+    if (d) switch (id) {
         case O_THEME: cfg.theme = (cfg.theme + d + 4) % 4; break;
         case O_CAR: cfg.car = (cfg.car + d + 7) % 7; break;
         case O_PAINT: if (hit & B_X) { sub = 2; cfg.car = 6; } break;
@@ -1126,27 +1180,30 @@ static void scr_set(int hit, int rep, float dt_) {
         case O_BEEP: { int g = ((cfg.beep ? 1 + cfg.voix : 0) + d + 3) % 3; cfg.beep = g > 0; cfg.voix = g == 2; if (g == 2) dire(V_200, V_DROITE, 1); else au_beep(1); break; }
         case O_ODO: if (hit & B_X) { if (sure > 0) { cfg.odo = 0; cfg.odom = 0; sure = 0; } else sure = 200; } break;
         case O_HELP: if (hit & B_X) help = 1; break;
+        case O_DTOUR: case O_DTRAJ: case O_DVOIX: case O_DALERT: case O_DCONTACT: case O_DVEILLE: case O_DINTRO: if (hit & B_X) { cfg_save(); demo_go(id - O_DTOUR + 1); } break;
     }
     phare += isnight ? dt_ * 1.1f : -dt_ * 1.1f; phare = phare < 0 ? 0 : phare > 1 ? 1 : phare;
-    if (d && cur <= O_NIGHT) isnight = ui_is_night(), gfx_set_look(cfg.theme, cfg.car, ui_is_night());
+    if (d && id <= O_NIGHT) isnight = ui_is_night(), gfx_set_look(cfg.theme, cfg.car, ui_is_night());
     char odo[16], con[24], tan[16], fon[16], b[48]; sprintf(fon, cfg.fondu ? "%d S" : "NON", cfg.fondu); if (sure > 0) sure--;
     if (sure) strcpy(odo, "X : CONFIRMER"); else sprintf(odo, "%d KM", (int)cfg.odo);
     sprintf(con, "%d.%d L/100", cfg.conso / 10, cfg.conso % 10); sprintf(tan, "%d L", cfg.tank);
     const char *v[NOPT] = {ca[cfg.car], ">", th[cfg.theme & 3], ni[cfg.night], sc[cfg.scene], me[cfg.meteo], fa[cfg.facade], oo[cfg.scan], eq_names[cfg.eq], ">", fon, oo[cfg.loud], oo[cfg.shuffle], rp[cfg.repeat], pa[cfg.paroles], gr[cfg.gros], ec[cfg.ecran], oo[cfg.autoplay], oo[cfg.autooff], gp[cfg.gps], ">",
-        cfg.map[0] ? cfg.map : "AUCUNE", cfg.mode7 ? "MODE 7" : "2D", oo[cfg.alert], oo[cfg.zones], oo[cfg.pause], oo[cfg.trace], gu[cfg.beep ? 1 + cfg.voix : 0], con, tan, odo, ">"};
-    grid_bg(); header("REGLAGES", "< > MODIFIER");
-    for (int i = 0; i < 8; i++) {
-        int k = top + i, y = 25 + i * 12; list_bar(y, 12, k == cur);
-        text8(6, y + 2, lab[k], k == cur ? N(7) : N(5)); snprintf(b, 26, "%s", v[k]); text3(SW - 12 - w3(b), y + 4, b, k == cur ? Y(7) : B(6));
+        cfg.map[0] ? cfg.map : "AUCUNE", cfg.mode7 ? "MODE 7" : "2D", oo[cfg.alert], oo[cfg.zones], oo[cfg.pause], oo[cfg.trace], gu[cfg.beep ? 1 + cfg.voix : 0], con, tan, odo, ">", "X", "X", "X", "X", "X", "X", "X"};
+    grid_bg(); header("", "");
+    for (int i = 0, x = 3; i < 5; i++) { int w = w8(rnom[i]) + 6; if (i == tab) { rect(x, 12, w, 11, A(3)); hline(x, x + w - 1, 12, A(5)); } text8(x + 3, 13, rnom[i], i == tab ? N(7) : N(4)); x += w + 3; }
+    { int x = SW - 11; short t[6] = {x, 20, x + 7, 20, x + 3, 14}; poly(t, 3, B(6)); }
+    for (int i = 0; i < 8 && top + i < nr; i++) {
+        int k = top + i, o = rub[tab][k], y = 25 + i * 12; list_bar(y, 12, k == cur);
+        text8(6, y + 2, lab[o], k == cur ? N(7) : N(5)); snprintf(b, 26, "%s", v[o]); text3(SW - 12 - w3(b), y + 4, b, k == cur ? Y(7) : B(6));
     }
-    scrollbar(25, 96, NOPT, 8, top);
-    if (cur <= O_NIGHT) {                                      // garage : apercu en direct
+    scrollbar(25, 96, nr, 8, top);
+    if (id <= O_NIGHT && id != O_THEME && top == 0) {                                      // garage : apercu en direct
         panel(2, 62, 232, 61, K); clip_set(4, 57, 232, 123); rect(4, 64, 228, 38, isnight ? N(0) : W(6)); rect(4, 102, 228, 21, isnight ? K : W(5));
         clip_set(4, 64, 232, 102); glow(118, 84, 100, isnight ? N(1) : W(7), 12); clip_set(4, 57, 232, 123);
         if (T / 240 & 1) spr(&spr_ar_0, 30, 55); else { spr(phare <= 0 ? &spr_av_0 : phare < .5f ? &spr_av_1 : phare < 1 || !isnight ? &spr_av_2 : &spr_av_3, 30, 55); if (isnight && phare >= 1) { glow(30 + PHARE_AV0X, 55 + PHARE_AV0Y, 10, Y(6), 7); glow(30 + PHARE_AV1X, 55 + PHARE_AV1Y, 10, Y(6), 7); } }
         clip_reset();
     }
-    rect(0, 123, SW, 13, K); text3(4, 127, gps_text(b), gps.state == GPS_FIX ? G(6) : Y(5));
+    rect(0, 123, SW, 13, K); if (tab == 4) { text3(4, 127, "X : LANCER   UNE TOUCHE ARRETE LA DEMO", Y(6)); return; } text3(4, 127, gps_text(b), gps.state == GPS_FIX ? G(6) : Y(5));
     sprintf(b, "%d IMAGES/S", (int)(fps + .5f)); text3(SW - 4 - w3(b), 127, b, N(4));
 }
 
@@ -1157,23 +1214,129 @@ static void scr_veille(void) {                                  // conduite de n
     guide_mini(38, 14, 164);
 }
 // contact coupe : la prise allume-cigare ne donne plus rien, on previent puis on dort
-static float off_s; static int was_on = -1, resume_play, avale;
+static float off_s, off_max = 30; static int was_on = -1, resume_play, avale, off_demo;
 int ui_power(int hit, float dt) {
     int on = !!scePowerIsPowerOnline();
     if (was_on == 1 && !on && cfg.autooff) { off_s = 30; resume_play = !au_paused; au_paused = 1; veille = 0; }
     was_on = on; if (off_s <= 0) return 0;
-    if (on || hit) { off_s = 0; avale = hit != 0; if (resume_play) au_paused = 0; resume_play = 0; return 0; }
+    if ((on && !off_demo) || hit) { off_s = 0; off_demo = 0; off_max = 30; avale = hit != 0; if (resume_play) au_paused = 0; resume_play = 0; return 0; }
     off_s -= dt; if (off_s > 0) return 0;
-    off_s = 0; return 1;
+    off_s = 0; if (off_demo) { off_demo = 0; off_max = 30; if (resume_play) au_paused = 0; resume_play = 0; ui_toast("D\xe9mo termin\xe9" "e", "EN VRAI, LA PSP SE SERAIT ENDORMIE"); return 0; } return 1;
 }
 void ui_resumed(void) { was_on = -1; off_s = 0; if (resume_play) au_paused = 0; resume_play = 0; }
 static void power_box(void) {
     if (off_s <= 0) return; char b[40]; dither(0, 0, SW, SH, K); panel(26, 44, 188, 46, N(1)); text8s(34, 50, "Contact coup\xe9", Y(6), K);
     sprintf(b, "MISE EN VEILLE DANS %d S", (int)off_s + 1); text3(34, 64, b, N(7)); text3(34, 74, "UNE TOUCHE POUR CONTINUER", N(5));
-    rect(34, 82, 172, 3, N(0)); rect(34, 82, off_s * 172 / 30, 3, Y(5));
+    rect(34, 82, 172, 3, N(0)); rect(34, 82, off_s * 172 / off_max, 3, Y(5));
 }
 
-static int volet;
+// ---------- menu rapide : L et R ensemble, par-dessus n'importe quel ecran ----------
+static int rapide, rcur;
+static void menu_rapide(int hit, int rep) {
+    enum { Q_SON, Q_VOIX, Q_GROS, Q_NUIT, Q_DECOR, Q_ALEA, Q_VEILLE, NQ };
+    static const char *lab[NQ] = {"Son", "Guidage sonore", "Gros affichage", "\xc9" "clairage", "D\xe9" "cor K7", "Lecture al\xe9" "atoire", "\xc9" "cran de nuit"},
+        *gu[3] = {"MUET", "BIPS", "VOIX"}, *gr[3] = {"NON", "EN ROULANT", "TOUJOURS"}, *sc[NSCENE] = {"ARRIERE", "PROFIL", "CASSETTE", "PLATEAU", "INTERIEUR", "OSCILLO", "PLASMA", "BARRES"};
+    if (rep & B_UP) rcur = (rcur + NQ - 1) % NQ;
+    if (rep & B_DOWN) rcur = (rcur + 1) % NQ;
+    int d = rep & B_RIGHT || hit & B_X ? 1 : rep & B_LEFT ? -1 : 0;
+    if (d) switch (rcur) {
+        case Q_SON: au_set_eq((cfg.eq + d + 7) % 7); break;
+        case Q_VOIX: { int g = ((cfg.beep ? 1 + cfg.voix : 0) + d + 3) % 3; cfg.beep = g > 0; cfg.voix = g == 2; if (g == 2) dire(V_200, V_DROITE, 1); else if (g) au_beep(1); break; }
+        case Q_GROS: cfg.gros = (cfg.gros + d + 3) % 3; break;
+        case Q_NUIT: cfg.night = (cfg.night + d + 5) % 5; isnight = ui_is_night(); gfx_set_look(cfg.theme, cfg.car, isnight); break;
+        case Q_DECOR: cfg.scene = (cfg.scene + d + NSCENE) % NSCENE; break;
+        case Q_ALEA: cfg.shuffle ^= 1; au_reshuffle(); break;
+        case Q_VEILLE: if (hit & B_X) { rapide = 0; veille = 1; cfg_save(); return; } break;
+    }
+    if (hit & (B_O | B_TRI)) { rapide = 0; cfg_save(); return; }
+    const char *v[NQ] = {eq_names[cfg.eq], gu[cfg.beep ? 1 + cfg.voix : 0], gr[cfg.gros], nuits[cfg.night], sc[cfg.scene], cfg.shuffle ? "OUI" : "NON", "X"};
+    dither(0, 11, SW, SH - 11, K); panel(36, 18, 168, 112, N(1)); rect(38, 20, 164, 12, A(3)); text8s(42, 22, "MENU RAPIDE", N(7), K);
+    for (int i = 0; i < NQ; i++) {
+        int y = 34 + i * 12, on = i == rcur; if (on) rect(38, y, 164, 11, B(3));
+        text8(42, y + 2, lab[i], on ? N(7) : N(5)); text3(198 - w3(v[i]), y + 3, v[i], on ? Y(7) : Y(5));
+    }
+    text3(42, 120, "< > CHANGER    O FERMER", N(4));
+}
+// ---------- transition : l'ancien ecran glisse, le nouveau arrive ----------
+static unsigned char *glisse_old; static int glisse_t, glisse_dir;
+enum { GLISSE = 9 };
+static void glisse_debut(int dir) {
+    if (!glisse_old && !(glisse_old = malloc(STRIDE * SH))) return;
+    memcpy(glisse_old, gfx_prev(), STRIDE * SH); glisse_t = GLISSE; glisse_dir = dir;
+}
+static void glisse(void) {                                     // sous la barre du haut seulement
+    if (glisse_t <= 0) return; glisse_t--;
+    float k = (float)glisse_t / GLISSE; k = k * k * (3 - 2 * k); int o = (int)(SW * k + .5f); if (o <= 0) return;
+    unsigned char row[STRIDE];
+    for (int y = 11; y < SH; y++) {
+        unsigned char *n = fb + y * STRIDE, *a = glisse_old + y * STRIDE;
+        if (glisse_dir > 0) { memcpy(row, a + SW - o, o); memcpy(row + o, n, SW - o); }      // vers la droite de la barre : le nouveau vient de droite
+        else { memcpy(row, n + o, SW - o); memcpy(row + SW - o, a, o); }
+        memcpy(n, row, SW); if (o > 1 && o < SW - 1) n[glisse_dir > 0 ? o : SW - o] = K;    // trait sombre a la jointure
+    }
+}
+
+// ---------- demo : tout essayer depuis les reglages, a l'arret ----------
+enum { D_TOUR = 1, D_TRAJ, D_VOIX, D_ALERT, D_CONTACT, D_VEILLE, D_INTRO };
+static int demo, demo_t, demo_ecran, demo_T; static Config demo_cfg; static int demo_pause;
+static void demo_fin(int quoi) {                                // remet les reglages d'avant
+    if (demo == D_TOUR || demo == D_VOIX) { cfg.scene = demo_cfg.scene; cfg.meteo = demo_cfg.meteo; cfg.night = demo_cfg.night; cfg.facade = demo_cfg.facade; cfg.gros = demo_cfg.gros; cfg.mode7 = demo_cfg.mode7; cfg.beep = demo_cfg.beep; cfg.voix = demo_cfg.voix;
+        isnight = ui_is_night(); gfx_set_look(cfg.theme, cfg.car, isnight); rapide = 0; veille = 0; if (scr != demo_ecran) { scr = demo_ecran; glisse_debut(-1); } }
+    if (demo == D_INTRO) { T = demo_T; gfx_fade(1); au_sfx(0); volet = 14; au_paused = demo_pause; }
+    demo = 0; if (quoi) ui_toast("Fin de la d\xe9mo", "RETOUR AUX REGLAGES");
+}
+static void demo_go(int k) {
+    demo = k; demo_t = 0; demo_cfg = cfg; demo_ecran = scr;
+    if (k == D_TRAJ) {
+        demo = 0; if (!map_ok) { ui_toast("Aucune carte", "VOIR LE GUIDE : TOOLS/MAKE_MAP.PY"); return; }
+        if (cfg.gps != 2) { cfg.gps = 2; ui_loading("GPS"); gps_stop(); gps_start(); }
+        Node *n = &map_nodes[(rand() % 7 + 2) * map_nnodes / 10]; Place p = {n->x, n->y, "D\xe9mo"}; map_street(n->x, n->y, p.name, 28, &(int){0}); if (!p.name[0]) strcpy(p.name, "D\xe9mo");
+        start_trip(&p); scr = S_MAP; glisse_debut(1); ui_toast("Trajet simul\xe9", "SOURCE GPS : DEMO (A REMETTRE DANS GPS)"); return;
+    }
+    if (k == D_VOIX) { cfg.beep = cfg.voix = 1; if (!au_say(V_500, V_DROITE)) { demo = 0; cfg.beep = demo_cfg.beep; cfg.voix = demo_cfg.voix; ui_toast("Voix absente", "COPIE VOIX.BIN DANS PSP/GAME/PROBE"); } }
+    if (k == D_CONTACT) { demo = 0; off_max = off_s = 10; off_demo = 1; resume_play = !au_paused; au_paused = 1; }
+    if (k == D_VEILLE) { demo = 0; veille = 2; }
+    if (k == D_INTRO) { demo_T = T; demo_pause = au_paused; au_paused = 1; }
+}
+static int demo_tick(int hit) {                                 // 1 : la demo dessine toute l'image
+    if (!demo) return 0;
+    if (hit && demo_t > 10) { demo_fin(1); return demo == D_INTRO; }
+    int t = demo_t++;
+    if (demo == D_INTRO) { if (t >= ui_boot_len()) { demo_fin(0); return 0; } ui_boot(t); return 1; }
+    if (demo == D_VOIX) {                                       // une phrase apres l'autre
+        static const signed char ph[][2] = {{V_500, V_DROITE}, {V_200, V_GAUCHE}, {V_FDROITE, V_PUISG}, {V_RP1 + 1, -1}, {V_DEMI, -1}, {V_RECALCUL, -1}, {V_ETAPE, -1}, {V_ARRIVE, -1}, {-2, -2}};
+        static int i; if (!t) i = 1;
+        if (t > 20 && !au_speaking) { if (ph[i][0] == -2) { demo_fin(1); return 0; } au_say(ph[i][0], ph[i][1]); i++; demo_t = 1; }
+        return 0;
+    }
+    if (demo == D_ALERT) {
+        char b[24];
+        if (t == 0) { au_beep(2); sprintf(b, "Limite \xe0 %d", 50); ui_toast(b, "ALERTE VITESSE (BIP)"); }
+        if (t == 200) { zone_ici = 1; dire(V_ZONE, -1, 1); ui_toast("Zone de danger", "ALERTE A L'ENTREE D'UNE ZONE"); }
+        if (t == 420) { zone_ici = 0; dire(V_PAUSE, -1, 1); ui_toast("Pause conseill\xe9" "e", "APRES DEUX HEURES DE CONDUITE"); }
+        if (t == 640) { dire(V_PLEIN, -1, 1); ui_toast("Pense au plein", "CARTE > TRIANGLE > STATIONS-SERVICE"); }
+        if (t == 660 + 240) demo_fin(1);
+        return 0;
+    }
+    // visite guidee : 3 secondes par etape
+    enum { PAS = 180 }; int e = t / PAS, nouveau = t % PAS == 0;
+    if (nouveau) {
+        int ec = e <= 12 ? S_K7 : e == 13 ? S_DISC : e <= 15 ? S_MAP : e == 16 ? S_DASH : S_K7;
+        rapide = 0; veille = 0; cfg.gros = demo_cfg.gros; cfg.night = demo_cfg.night;
+        if (e < 8) cfg.scene = e; else if (e < 13) { cfg.scene = 0; cfg.meteo = e <= 10 ? e - 7 : 0; cfg.facade = e >= 11 ? e - 10 : 0; if (e == 10) cfg.night = 1; }
+        else { cfg.meteo = demo_cfg.meteo; cfg.facade = demo_cfg.facade; cfg.scene = demo_cfg.scene; }
+        if (e == 14) cfg.mode7 = 0; if (e == 15) cfg.mode7 = 1;
+        if (e == 17) cfg.gros = 2; if (e == 18) rapide = 1; if (e == 19) veille = 2;
+        if (e == 20) { demo_fin(1); return 0; }
+        isnight = ui_is_night(); gfx_set_look(cfg.theme, cfg.car, isnight);
+        if (ec != scr) { scr = ec; glisse_debut(1); }
+    }
+    if (t % PAS == 20) { static const char *nom[20] = {"D\xe9" "cor arri\xe8re", "D\xe9" "cor profil", "Cassette", "Plateau tournant", "Int\xe9rieur", "Oscilloscope", "Plasma", "Barres",
+        "Reflets", "Pluie", "Neige, de nuit", "Fa\xe7" "ade alu", "Fa\xe7" "ade n\xe9" "on", "Disques", "Carte 2D", "Carte mode 7", "Tableau de bord", "Gros affichage", "Menu rapide : L + R", "\xc9" "cran de veille"};
+        char b[24]; sprintf(b, "VISITE %d / 20", e + 1); ui_toast(nom[e], b); }
+    return 0;
+}
+int ui_etat(int *r) { if (r) *r = rapide * 1000 + rub_tab * 10 + (demo > 0); return scr; }       // pour le banc d'essai
 void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     static int alt, seen, low;
     if (off_s > 0 || avale) hit = rep = held = avale = 0;         // la touche qui annule la veille ne fait rien d'autre
@@ -1183,9 +1346,15 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     if (!veille && repos > delai[cfg.ecran & 3] && scr != S_MAP && rt_state != RT_OK && car_kmh < 5 && off_s <= 0) veille = 2; else if (veille == 2 && (car_kmh > 10 || off_s > 0)) veille = 0;
     if (veille && hit & ~B_START) { veille = 0; hit = rep = held = 0; }
     else if (hit & B_SEL && scr != S_K7) { veille = 1; hit = rep = held = 0; }
+    if (demo_tick(hit)) return; if (demo) hit = rep = held = lx = ly = 0;
     T++; gfx_t = T; spectrum(); cover_tick(); fps += (1 / (dt > .001f ? dt : .001f) - fps) * .05f;
     static int lum; if (T % 64 == 1) { int n = ui_is_night(); if (n != isnight || moment != lum) { isnight = n; lum = moment; gfx_set_look(cfg.theme, cfg.car, isnight); } }   // feux et couleurs changent ensemble
-    if (hit & (B_L | B_R)) { if (scr == S_SET) cfg_save(); scr = (scr + (hit & B_R ? 1 : NSCREEN - 1)) % NSCREEN; hit = rep = held = 0; }
+    static int lr_avant = -1, lr_t;  if (lr_t > 0) lr_t--;
+    if (hit & (B_L | B_R) && (held & (B_L | B_R)) == (B_L | B_R)) {      // L et R ensemble : menu rapide, on reste sur l'ecran d'avant
+        if (rapide) { rapide = 0; cfg_save(); } else { if (lr_t > 0 && lr_avant >= 0) { scr = lr_avant; glisse_t = 0; } rapide = 1; rcur = 0; }
+        lr_t = 0; hit = rep = held = 0;
+    } else if (hit & (B_L | B_R) && !rapide) { if (scr == S_SET) cfg_save(); lr_avant = scr; lr_t = 10; scr = (scr + (hit & B_R ? 1 : NSCREEN - 1)) % NSCREEN; glisse_debut(hit & B_R ? 1 : -1); hit = rep = held = 0; }
+    int rh = hit, rr = rep; if (rapide) hit = rep = held = lx = ly = 0;
     if (hit & B_START) au_toggle();
     if (alt > 0) alt--;
     if (cfg.alert && limit && car_kmh > limit + 5 && alt <= 0) { char b[24]; au_beep(2); alt = 600; if (scr != S_MAP && !(gros_ici && scr == S_DASH)) { sprintf(b, "Limite \xe0 %d", limit); ui_toast(b, street); } }
@@ -1205,10 +1374,12 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
         case S_DASH: scr_dash(hit, rep, dt); break;
         default: scr_set(hit, rep, dt);
     }
+    glisse();
+    if (rapide) menu_rapide(rh & ~B_START, rr);
     if (!plein) topbar();
     if (!gros_ici) { if (scr == S_DASH) guide_mini(128, 14, 108); else if (scr != S_MAP) guide_mini(38, 12, 164); }
     if (scr != S_MAP) zone_badge(gros_ici && scr == S_DASH ? 163 : 3, gros_ici ? scr == S_DASH ? 60 : 61 : scr == S_DASH ? 13 : 31);
-    toast(); power_box();
+    if (!rapide) toast(); power_box();
     if (volet > 0) { int h = volet-- * 8 / 14; for (int y = 0; y < SH; y += 8) rect(0, y + 8 - h, SW, h, K); }   // suite du lancement
 }
 

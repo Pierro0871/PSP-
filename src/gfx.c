@@ -78,6 +78,7 @@ void gfx_present(int scanlines) {
     fb = bufs[cur];
 }
 
+unsigned char *gfx_prev(void) { return bufs[cur ^ 1]; }
 void gfx_fade(float f) { fade = f < 0 ? 0 : f > 1 ? 1 : f; }
 
 static void hex(int i, unsigned int h) { pal[i][0] = h >> 16; pal[i][1] = h >> 8; pal[i][2] = h; }

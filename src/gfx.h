@@ -29,6 +29,7 @@ void gfx_present(int scanlines);
 void gfx_set_look(int theme, int car, int night); // recalcule la palette
 void gfx_moment(int m);                           // lumiere du studio : 0 plein jour, 1 aube, 2 couchant (avant gfx_set_look)
 void gfx_set_cover(const unsigned char rgb[64][3]); // couleurs 160..223, reservees a la pochette
+unsigned char *gfx_prev(void);                  // derniere image envoyee a l'ecran
 void gfx_fade(float f);                           // 0 = noir, 1 = normal
 
 void clip_set(int x0, int y0, int x1, int y1);    // bornes x1,y1 exclues

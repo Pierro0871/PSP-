@@ -141,7 +141,7 @@ static void essai1(void) {                                     // ancien fichier
     au_paused = 0; power = 0; attend(3); CHECK(au_paused && !sleeps, "contact coupe : pause"); photo("13_contact"); power = 1; attend(.5f); CHECK(!au_paused && !sleeps, "le courant revient : la musique reprend");
     power = 0; attend(2); appui(X); attend(32); CHECK(!au_paused && !sleeps, "une touche annule la veille"); power = 1; attend(1); power = 0; attend(31); CHECK(sleeps == 1, "veille au bout de 30 s"); attend(1); CHECK(!au_paused, "la musique repart au reveil"); power = 1;
     // reglages : toutes les lignes
-    for (int i = 0; i < 2; i++) { appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); photo(i ? "15_reglages" : "14_reglages"); }
+    for (int i = 0; i < 7; i++) appui(DOWN); photo("14_reglages"); appui(TRI); appui(TRI); for (int i = 0; i < 4; i++) appui(DOWN); photo("15_reglages"); appui(SQ); appui(SQ);
     // trajet a reprendre au prochain demarrage
     for (int i = 0; i < 3; i++) appui(R1); attend(.3f); glat = 51.5079; glon = -0.1281; attend(3); appui(TRI); appui(DOWN); appui(X); photo("16_trajets"); appui(X); CHECK(jusqua(RT_OK, 20) && cfg.going, "derniers trajets : nouveau depart"); attend(1);
 }
@@ -191,7 +191,7 @@ static void essai4(void) {                                     // musique, voix,
     CHECK(ntrips >= 1 && (ntrips > j0 || trips[0].m > jm) && trips[0].m > 1000, "journal : %d trajets, le dernier fait %d m en %d s", ntrips, trips[0].m, trips[0].s); jr_save(1); CHECK(existe("/PSP/GAME/PROBE/journal.csv"), "journal pour tableur"); int y, m, dd; jr_date(jr_now(), &y, &m, &dd); CHECK(y == 2026 && m == 6 && dd == 15, "dates : %d/%d/%d", dd, m, y);
     appui(R1); appui(TRI); appui(TRI); attend(.2f); photo("29_journal"); appui(TRI);
     // ecrans
-    appui(R1); appui(DOWN); appui(X); for (int i = 0; i < 40; i++) appui(UP); attend(.2f); photo("30_peinture"); CHECK(cfg.car == 6, "peinture perso"); appui(O); for (int i = 0; i < 8; i++) appui(DOWN); attend(.1f); photo("31_reglages"); appui(X); attend(.2f); photo("32_egaliseur"); appui(O);
+    appui(R1); appui(DOWN); appui(X); for (int i = 0; i < 40; i++) appui(UP); attend(.2f); photo("30_peinture"); CHECK(cfg.car == 6, "peinture perso"); appui(O); appui(TRI); appui(DOWN); attend(.1f); photo("31_reglages"); appui(X); attend(.2f); photo("32_egaliseur"); appui(O);
     cfg.car = 0; appui(R1); attend(5); for (int i = 0; i < 3; i++) { cfg.facade = i; cfg.meteo = i; cfg.scene = 0; attend(1.3f); char b[32]; sprintf(b, "33_facade%d", i); photo(b); } cfg.scene = 1; attend(1); photo("34_pluie"); cfg.night = 1; attend(1.5f); photo("35_pluie_nuit"); cfg.scene = 0; attend(1); photo("36_nuit"); cfg.night = 0; cfg.meteo = 1; cfg.scene = 3; attend(2); photo("37_plateau"); attend(1.2f); photo("38_plateau"); cfg.night = 1; attend(2.5f); photo("39_plateau_nuit"); cfg.night = 0; cfg.meteo = 0; cfg.scene = 0; au_paused = 1; attend(33); photo("40_plateau_seul"); au_paused = 0;
 }
 static void poser(int x, int y) { double a, b; world_to_ll(x, y, &a, &b); glat = a; glon = b; }
@@ -240,7 +240,7 @@ static void essai7(void) {                                     // visualiseurs, 
     cfg.repeat = 1; appui(R1); appui(DOWN); appui(DOWN); appui(DOWN); attend(.2f); photo("74_disques"); appui(X); attend(.3f); photo("75_mix"); appui(O); appui(SQ); attend(.8f); int q; au_qpos(&q); lib_mix(l); CHECK(cfg.queue[0] == 'M' && q == ntracks && au_index == l[0], "carre : nouveau mix en lecture (%d morceaux)", q); photo("76_mix_k7");
     tracks[3].plays = 7; lib_play(3); lib_save(); CHECK(tracks[3].vu == auj || tracks[3].vu == jr_now(), "date de la derniere ecoute notee"); attend(4);
     // diagnostic : pilote refuse, module absent, puis dehors sous les satellites
-    for (int i = 0; i < 4; i++) appui(R1); int lig = 0; usb_err = 0x80243007; gfix = 0; gsat = 0; cfg.gps = 2; for (int i = 0; i < 40 && !diag_on; i++) { if (lig++ == 20) appui(X); else appui(DOWN); }
+    for (int i = 0; i < 4; i++) appui(R1); int lig = 0; usb_err = 0x80243007; gfix = 0; gsat = 0; cfg.gps = 2; appui(TRI); appui(TRI); appui(DOWN); for (int i = 0; i < 4 && !diag_on; i++) { lig++; appui(X); }
     CHECK(diag_on, "ecran de diagnostic ouvert"); attend(1.5f); photo("77_diag_echec"); CHECK(diag_phase() == DG_ERREUR && dans(rap, "ECHEC  80243007") && dans(rap, "PILOTE GPS") && dans(rap, "firmware 6.61"), "pilote refuse : code dans le rapport");
     usb_err = 0; usb_etat = 0; appui(X); attend(1.5f); photo("78_diag_absent"); CHECK(diag_phase() == DG_ABSENT && cfg.gps == 2, "module absent"); usb_etat = PSP_USBGPS_STATE_WORKING; attend(1.5f); CHECK(diag_phase() == DG_CIEL, "module branche pendant le test"); gsat = 6; attend(3); photo("79_diag_ciel"); CHECK(diag_phase() == DG_FAIBLE, "satellites sans position");
     gsat = 9; gfix = 1; attend(1.5f); photo("80_diag_ok"); CHECK(diag_phase() == DG_OK && dans(rap, "position trouvee") && !dans(rap, "51.5"), "position trouvee, mais pas ecrite"); usb_etat = 0; attend(1); CHECK(dans(rap, "PSP-290 perdu"), "debranchement note"); usb_etat = PSP_USBGPS_STATE_WORKING;
@@ -250,6 +250,23 @@ static void essai7(void) {                                     // visualiseurs, 
     glat = 51.5079; glon = -0.1281; attend(2); Node *d = &map_nodes[map_nnodes / 5]; cfg.dest.x = d->x; cfg.dest.y = d->y; strcpy(cfg.dest.name, "Marylebone"); rt_go(d->x, d->y, "Marylebone"); attend(.1f); CHECK(jusqua(RT_OK, 15), "trajet pour le gros affichage"); suit = 1; gkmh = 50; attend(5); photo("85_gros_k7_guide");
     appui(R1); appui(R1); attend(.5f); photo("86_gros_carte"); appui(SQ); attend(.4f); photo("87_gros_carte2d"); appui(SQ); cfg.night = 1; attend(1.3f); photo("88_gros_carte_nuit"); cfg.night = 0; appui(R1); attend(1.3f); photo("89_gros_bord"); float dist = 0; for (int i = 0; i < 900 && rt_state == RT_OK && dist < 450; i++) { attend(.1f); rt_next(&dist); } photo("90_gros_bord2");
     appui(L1); attend(1); photo("91_gros_carte3"); rt_stop(); attend(.5f); photo("92_gros_sans_trajet"); gkmh = 0; suit = 0; cfg.gros = 0; attend(1); appui(L1); appui(L1);
+    // mini-lecteur, vue du trajet, menu rapide, transition, lettres
+    int r; for (int i = 0; i < 6 && ui_etat(0) != 2; i++) appui(R1); attend(.3f); CHECK(ui_etat(0) == 2, "ecran carte");
+    au_paused = 0; d = &map_nodes[map_nnodes / 3]; rt_go(d->x, d->y, "Essai"); CHECK(jusqua(RT_OK, 15), "trajet pour la vue d'ensemble"); attend(1); photo("93_mini_lecteur");
+    int z0 = cfg.zoom, a0 = au_index; appui(RIGHT); attend(.5f); CHECK(au_index != a0, "droite sur la carte : morceau suivant");
+    appui(TRI); appui(UP); attend(.1f); photo("94_menu_vue"); appui(X); attend(.4f); photo("95_vue_trajet"); CHECK(cfg.zoom > z0, "vue du trajet : zoom %d -> %d", z0, cfg.zoom); appui(X); attend(.2f); CHECK(cfg.zoom == z0, "X : retour sur la voiture au zoom d'avant");
+    btn = L1 | R1; attend(.07f); btn = 0; attend(.15f); CHECK(ui_etat(&r) == 2 && r >= 1000, "L et R ensemble : menu rapide, sans changer d'ecran"); photo("96_menu_rapide");
+    int g0 = cfg.gros; appui(DOWN); appui(DOWN); appui(RIGHT); CHECK(cfg.gros == (g0 + 1) % 3, "menu rapide : gros affichage change"); appui(LEFT); appui(O); CHECK(ui_etat(&r) == 2 && r < 1000 && cfg.gros == g0, "menu rapide ferme");
+    btn = R1; attend(.05f); btn = R1 | L1; attend(.07f); btn = 0; attend(.15f); CHECK(ui_etat(&r) == 2 && r >= 1000, "R puis L un peu apres : menu rapide quand meme, on reste sur la carte"); appui(O);
+    btn = R1; attend(.07f); btn = 0; attend(2 / 60.f); photo("97_glisse"); attend(.3f); CHECK(ui_etat(0) == 3, "R : ecran suivant apres la transition");
+    rt_stop(); for (int i = 0; i < 3; i++) appui(R1); attend(.3f); CHECK(ui_etat(0) == 1, "ecran disques"); appui(RIGHT); attend(.1f); photo("98_lettre"); appui(RIGHT); appui(LEFT); appui(LEFT); appui(LEFT);
+    for (int i = 0; i < 2; i++) appui(L1); for (int t = 0; t < 4; t++) { appui(TRI); char c2[24]; sprintf(c2, "99_rubrique%d", t); attend(.1f); photo(c2); }
+    // demo
+    for (int i = 0; i < 5 && (ui_etat(&r), r / 10 % 100 != 4); i++) appui(TRI); CHECK(ui_etat(&r) == 4 && r / 10 % 100 == 4, "rubrique DEMO"); attend(.2f); photo("100_demo");
+    int sc0 = cfg.scene; appui(X); attend(4.5f); photo("101_visite"); CHECK(ui_etat(&r) == 0 && r % 10 == 1 && cfg.scene == 1, "visite guidee : decor %d", cfg.scene); attend(24); photo("102_visite"); appui(O); attend(.4f); CHECK(ui_etat(&r) == 4 && r % 10 == 0 && cfg.scene == sc0, "touche : fin de la visite, reglages remis");
+    for (int i = 0; i < 3; i++) appui(DOWN); appui(X); attend(4); photo("103_alertes"); attend(13); CHECK(ui_etat(&r) == 4 && r % 10 == 0 && !zone_ici, "alertes jouees puis fin");
+    int s0 = sleeps; appui(DOWN); appui(X); attend(1); photo("104_contact"); attend(11); CHECK(sleeps == s0, "contact coupe pour du faux : pas de mise en veille");
+    appui(DOWN); appui(DOWN); appui(X); attend(3); photo("105_intro"); attend(7); CHECK(ui_etat(&r) == 4 && r % 10 == 0, "lancement rejoue, retour aux reglages"); attend(.5f); photo("106_apres_intro");
 }
 #include "film.h"
 static void *scenario(void *a) { (depart == 7 ? essai7 : depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
