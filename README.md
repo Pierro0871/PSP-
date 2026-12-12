@@ -1,0 +1,69 @@
+# PROBE : l'autoradio GPS pour PSP
+
+Une appli homebrew pour PSP (pensée pour la PSP Street E1000) qui fait lecteur de musique, ordinateur de bord et GPS hors ligne, dans un décor pixel art des années 90. La vedette est une Ford Probe 16V.
+
+![Captures d'écran](docs/captures.png)
+
+*Captures faites dans l'émulateur PPSSPP, avec la carte d'essai de Londres.*
+
+## Installer
+
+1. La PSP doit avoir un custom firmware : sans lui, aucune appli homebrew ne se lance.
+2. Dans l'onglet [Actions](../../actions) du dépôt, ouvre la dernière compilation réussie et télécharge `PROBE-carte-memoire` (il faut être connecté à GitHub).
+3. Décompresse, puis copie le dossier `PSP` à la racine de la carte mémoire.
+4. Mets ta musique dans `MUSIC` ou `PSP/MUSIC`. Un dossier = un disque.
+5. Sur la PSP : Jeu → Memory Stick → PROBE.
+
+Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes des MP3 sont affichés. L'appli reprend là où tu t'étais arrêté.
+
+## Commandes
+
+| Écran | Touches |
+|---|---|
+| Partout | L / R : changer d'écran. START : lecture / pause |
+| K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : égaliseur. Carré : aléatoire. Triangle : répétition. SELECT : décor |
+| DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour |
+| CARTE | Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
+| BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro |
+| RÉGLAGES | Haut / bas, gauche / droite : changer. Couleur de la voiture, ambiance, jour / nuit, décor, son, GPS, carte |
+
+## Faire la carte de ta région
+
+La carte fournie couvre Londres et ne sert qu'aux essais. Pour la tienne, il faut Python 3.8 ou plus sur le PC :
+
+```
+python tools/make_map.py --ville "Orléans" --rayon 20
+```
+
+Le fichier `.pmp` arrive dans `maps/`. Copie-le dans `PSP/GAME/PROBE/maps/` sur la carte mémoire, puis choisis-le dans RÉGLAGES → Carte. `--centre 47.90,1.90 --nom maison` marche aussi à la place de `--ville`.
+
+## Le GPS PSP-290
+
+Branche le module sur la prise USB, puis lance l'appli. La première localisation peut prendre plusieurs minutes, dehors et à l'arrêt.
+
+**Sur PSP Street, la compatibilité n'est pas prouvée.** Le vendeur que j'ai consulté annonce seulement les PSP-1000, 2000 et 3000. La Street a bien une prise d'accessoires alimentée, mais je n'ai trouvé aucune confirmation officielle pour le GPS. En cas d'échec, l'écran CARTE affiche un code d'erreur : note-le.
+
+Sans module, RÉGLAGES → Source GPS → DEMO simule une voiture qui roule sur la carte.
+
+## Dans la voiture
+
+- **Son** : un câble jack 3,5 mm entre la prise casque de la PSP (son haut-parleur est mono) et l'entrée AUX de l'autoradio, ou un adaptateur cassette.
+- **Courant** : le GPS occupe la prise USB, donc alimente la PSP par sa prise ronde DC IN 5 V.
+- **Fixation** : hors de la zone des airbags et du champ de vision. Règle l'itinéraire à l'arrêt.
+
+## Limites connues
+
+- Le calcul d'itinéraire respecte les sens uniques, mais **pas les interdictions de tourner**. Les panneaux ont toujours raison.
+- Les limitations de vitesse viennent d'OpenStreetMap et peuvent manquer ou être fausses.
+- Pas de trafic en direct : tout est hors ligne.
+
+## Compiler soi-même
+
+Avec [pspdev](https://github.com/pspdev/pspdev) : `make`. Les graphismes se régénèrent avec `python tools/gen_assets.py`.
+
+## Crédits
+
+- Cartes : © les contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL.
+- Décodeurs [dr_libs](https://github.com/mackron/dr_libs) et [stb_image](https://github.com/nothings/stb), police font8x8 : domaine public.
+
+Projet personnel, sans lien avec Ford ni Sony.
