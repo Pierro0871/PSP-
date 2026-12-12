@@ -116,8 +116,8 @@ static void scene_road(void) {
     sky(11, 56, curve * 20); road(56, 92);
     int bump = (int)(roadpos * 3) % 7 == 0 && !au_paused, x = 72 + (int)(curve * 10);
     if (isnight) { glow(x + 48, 64, 40, Y(5), 7); }            // faisceaux des phares devant la voiture
-    spr(&spr_car_rear, x, 34 + bump);
-    if (isnight || au_paused) { glow(x + 26, 69 + bump, 10, R(6), au_paused ? 9 : 5); glow(x + 69, 69 + bump, 10, R(6), au_paused ? 9 : 5); }
+    spr(&spr_car_rear, x, 27 + bump);
+    if (isnight || au_paused) { glow(x + 26, 62 + bump, 10, R(6), au_paused ? 9 : 5); glow(x + 69, 62 + bump, 10, R(6), au_paused ? 9 : 5); }
 }
 static void scene_cruise(void) {                               // travelling lateral
     static const Sprite *fr[2][3] = {{&spr_cote_0, &spr_cote_1, &spr_cote_2}, {&spr_coten_0, &spr_coten_1, &spr_coten_2}}; int d = roadpos * 14;
@@ -146,7 +146,7 @@ static void scene_tape(void) {                                 // cassette, poch
         for (int i = 0; i < 18; i++) px(x + 46 - i, y + 1 + i, N(7)); for (int i = 0; i < 10; i++) px(x + 46 - i, y + 5 + i, N(6)); frame(x - 1, y - 1, COVER + 2, COVER + 2, K);
     }
     spr(&spr_cassette, k7x, 17);
-    snprintf(b, 24, "%s", now.title); text3(k7x + 11, 17 + 8, b, K); snprintf(b, 24, "%s", now.artist); text3(k7x + 11, 17 + 14, b, R(3));
+    snprintf(b, 24, "%s", now.title); text3(k7x + 11, 17 + 7, b, K); snprintf(b, 24, "%s", now.artist); text3(k7x + 11, 17 + 13, b, R(3));
     for (int s = 0; s < 2; s++) {
         int cx = k7x + (s ? 80 : 31), cy = 17 + 36; float a0 = -roadpos * 1.4f; circle(cx, cy, 5, N(1));
         for (int i = 0; i < 6; i++) { float a = a0 + i * 1.0472f; line(cx + cosf(a) * 6, cy + sinf(a) * 6, cx + cosf(a) * 3.2f, cy + sinf(a) * 3.2f, 2, N(6)); }
@@ -528,7 +528,7 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
 
 // ---------- tableau de bord ----------
 static void dial(int cx, int cy, int r, int max, int step, int lab, int div, float v, int red, int lit) {   // cadran a aiguille, facon combine Ford
-    char b[8]; circle(cx, cy, r + 2, K); circle(cx, cy, r + 1, N(3)); circle(cx, cy, r - 1, N(1)); circle(cx, cy, r - 3, K);
+    char b[16]; circle(cx, cy, r + 2, K); circle(cx, cy, r + 1, N(3)); circle(cx, cy, r - 1, N(1)); circle(cx, cy, r - 3, K);
     for (int k = 0; k <= max; k += step) {
         float a = (-225 + k * 270.0f / max) / 57.29578f, c = cosf(a), s = sinf(a); int big = k % (2 * step) == 0, i0 = big ? r - 11 : r - 8;
         line(cx + c * i0, cy + s * i0, cx + c * (r - 5), cy + s * (r - 5), big ? 2 : 1, !lit ? N(2) : k >= red ? R(5) : A(6));
@@ -687,7 +687,7 @@ static void acte_radio(int t) {
     rect(0, 0, SW, SH, N(0)); for (int y = 0; y < SH; y += 2) for (int x = y / 2 & 1; x < SW; x += 4) px(x, y, K);      // planche de bord grainee
     rect(8, u - 6, 224, 74, K); hline(8, 231, u + 68, N(1)); if (on) glow(120, u + 20, 118, N(1), 9);
     // la cassette monte vers la fente
-    int cy = 142 - (int)(ease(t, B_SLIDE, B_IN) * 143); clip_set(0, u + 59, SW, SH); rect(68, cy + 4, 112, 70, K); spr(&spr_cassette, 64, cy); text3(75, cy + 9, "LA PROBE", K); text3(75, cy + 14, "FACE A", R(3));
+    int cy = 142 - (int)(ease(t, B_SLIDE, B_IN) * 143); clip_set(0, u + 59, SW, SH); rect(68, cy + 4, 112, 70, K); spr(&spr_cassette, 64, cy); text3(75, cy + 9, "LA PROBE  FACE A", K);
     for (int s = 0; s < 2; s++) { int x = s ? 144 : 95, y = cy + 36; circle(x, y, 5, N(1)); for (int i = 0; i < 6; i++) { float a = t * .05f + i * 1.0472f; line(x + cosf(a) * 6, y + sinf(a) * 6, x + cosf(a) * 3.2f, y + sinf(a) * 3.2f, 2, N(6)); } }
     clip_reset();
     // facade
