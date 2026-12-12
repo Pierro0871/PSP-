@@ -76,11 +76,6 @@ static void studio(int hor, int bot) {                         // fond uni de st
     rect(0, 0, SW, hor, isnight ? N(0) : W(6)); glow(120, hor * 3 / 5, 112, isnight ? N(1) : W(7), 13);
     rect(0, hor, SW, bot - hor, isnight ? K : W(5)); dither(0, hor, SW, 2, isnight ? N(0) : W(4));
 }
-static void sol(int x0, int x1, int y, int d) {                // trait de sol en pointilles, d = defilement
-    int c = isnight ? N(2) : N(1); hline(x0, x1, y, c);
-    for (int x = x0 - 8; x > -16; x -= 12) hline(x - (d % 12) - 5, x - (d % 12), y, c);
-    for (int x = x1 + 20; x < SW + 16; x += 12) hline(x - (d % 12) - 5, x - (d % 12), y, c);
-}
 static void advance(float dt) {                                // vraie vitesse, sinon la musique fait rouler
     static float sv; float v = car_kmh > 2 ? car_kmh : au_paused ? 0 : 55 + energy * 70;
     sv += (v - sv) * dt * 1.5f; roadpos += sv * dt * .16f; if (roadpos > 4000) roadpos -= 4000;
@@ -94,7 +89,7 @@ static void scene_dos(void) {
 }
 static void scene_profil(void) {                               // les roues tournent a la vitesse reelle, ou en musique
     static const Sprite *fr[2][3] = {{&spr_cote_0, &spr_cote_1, &spr_cote_2}, {&spr_coten_0, &spr_coten_1, &spr_coten_2}};
-    int b = !au_paused && energy > .62f; studio(70, 92); clip_set(0, 11, SW, 92); sol(30, 208, 87, (int)(roadpos * 14) % 12);
+    int b = !au_paused && energy > .62f; studio(70, 92); clip_set(0, 11, SW, 92);
     if (isnight) glow(32 + 168, 22 + 36, 12, R(5), 6);
     spr(fr[isnight][(int)(roadpos * 1.7f) % 3], 32, 22 - b);
     if (isnight) {                                             // faisceau trame vers l'avant
@@ -693,8 +688,8 @@ static void acte_nuit(int t) {
     if (lit) phares(CARX, CARY, 15 + (t / 3 & 1), 9);
 }
 static void acte_soleil(int t) {
-    int k = t - B_SUN, shake = 0; float go = ease(t, B_GO, B_END - 14); go *= go; int pan = go * 90;
-    studio(100, SH); sol(40, 200, CARY + 63, pan * 5 % 12);
+    int k = t - B_SUN, shake = 0; float go = ease(t, B_GO, B_END - 14); go *= go;
+    studio(100, SH);
     // logo : chaque lettre tombe, rebondit et secoue l'image
     for (int i = 0; i < 5; i++) { int a = B_SUN + 10 + i * 9, d = t - a; if (d >= 12 && d < 15) shake = d & 1 ? 1 : -1; }
     for (int i = 0; i < 5; i++) {
