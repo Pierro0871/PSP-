@@ -3,14 +3,15 @@
 
   python -m piper.download_voices fr_FR-siwis-medium
   python tools/voix.py                 # synthese puis conversion
-  python tools/voix.py mes_phrases/    # ou tes propres enregistrements : 00.wav a 20.wav
+  python tools/voix.py mes_phrases/    # ou tes propres enregistrements : 00.wav a 24.wav
 
 Format : 'VOX1', nombre, debuts, puis chaque phrase en IMA ADPCM 4 bits mono 22 050 Hz."""
 import array, math, os, struct, subprocess, sys, tempfile, wave
 PHRASES = ["Dans cinq cents mètres,", "Dans deux cents mètres,", "tournez à gauche.", "tournez à droite.", "prenez légèrement à gauche.", "prenez légèrement à droite.",
            "tournez franchement à gauche.", "tournez franchement à droite.", "faites demi-tour dès que possible.", "au rond-point, prenez la première sortie.", "au rond-point, prenez la deuxième sortie.",
            "au rond-point, prenez la troisième sortie.", "au rond-point, prenez la quatrième sortie.", "au rond-point, prenez la cinquième sortie.", "au rond-point, prenez la sixième sortie.",
-           "vous serez arrivé.", "Vous êtes arrivé à destination.", "Étape atteinte. En route pour la suite.", "Recalcul de l'itinéraire.", "Itinéraire calculé. Bonne route !", "Pensez à faire le plein."]
+           "vous serez arrivé.", "Vous êtes arrivé à destination.", "Étape atteinte. En route pour la suite.", "Recalcul de l'itinéraire.", "Itinéraire calculé. Bonne route !", "Pensez à faire le plein.",
+           "Deux heures de route. Pensez à faire une pause.", "Zone de danger. Adaptez votre vitesse.", "puis tournez à gauche.", "puis tournez à droite."]
 STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
         1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767]
 def sat(v): return max(-32768, min(32767, v))

@@ -27,6 +27,7 @@ extern unsigned char *fb;                       // tampon courant (STRIDE x SH)
 void gfx_init(void);
 void gfx_present(int scanlines);
 void gfx_set_look(int theme, int car, int night); // recalcule la palette
+void gfx_moment(int m);                           // lumiere du studio : 0 plein jour, 1 aube, 2 couchant (avant gfx_set_look)
 void gfx_set_cover(const unsigned char rgb[64][3]); // couleurs 160..223, reservees a la pochette
 void gfx_fade(float f);                           // 0 = noir, 1 = normal
 

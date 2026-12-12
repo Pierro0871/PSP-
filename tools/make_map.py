@@ -5,7 +5,7 @@
   python make_map.py --centre 47.90,1.90 --rayon 15 --nom maison
 
 Aucune dependance : Python 3.8+ suffit. Copier ensuite le .pmp dans PSP/GAME/PROBE/maps/."""
-import argparse, array, collections, json, math, os, re, struct, sys, time, unicodedata, urllib.parse, urllib.request
+import argparse, array, collections, json, math, os, random, re, struct, sys, time, unicodedata, urllib.parse, urllib.request
 
 WORLD = 1 << 28
 UA = {'User-Agent': 'probe-psp-map/1.0'}
@@ -48,6 +48,19 @@ out body;>;out skel qt;'''
         except Exception as e:
             print('   serveur occupe (%s), nouvel essai...' % str(e)[:70]); time.sleep(5 + 5 * k)
     sys.exit('Echec du telechargement OpenStreetMap, relance plus tard (les morceaux deja recus sont conserves).')
+
+def radars(bbox, cache):
+    """Positions des radars fixes : elles servent seulement a tracer des zones larges, elles ne sont jamais ecrites dans la carte."""
+    b = '%.5f,%.5f,%.5f,%.5f' % bbox; f = os.path.join(cache, re.sub(r'[^0-9.]', '_', b) + '_zones.json')
+    if os.path.exists(f): return json.load(open(f, encoding='utf-8'))['elements']
+    q = f'[out:json][timeout:60][bbox:{b}];node[highway=speed_camera];out body;'
+    for k in range(6):
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(SERVERS[k % 3], urllib.parse.urlencode({'data': q}).encode(), UA), timeout=90).read(); j = json.loads(raw)
+            if 'runtime error' in j.get('remark', ''): raise RuntimeError(j['remark'])
+            open(f, 'wb').write(raw); return j['elements']
+        except Exception as e: print('   zones : serveur occupe (%s), nouvel essai...' % str(e)[:70]); time.sleep(4 + 4 * k)
+    print('   zones de danger indisponibles : carte creee sans elles.'); return []
 
 def simplify(p, tol):                       # Douglas-Peucker ; renvoie les indices gardes
     n = len(p)
@@ -247,6 +260,18 @@ def build(lat, lon, km, out, cache):
         if not to: continue
         for a in fr: bans |= {(v, a, c) for c in (nxt[v] - to if kind[0] == 'o' else nxt[v] & to) if c != a}
     bans = sorted(bans)
+    # --- zones de danger : larges et decalees au hasard, pour ne jamais donner la position d'un radar ---
+    zones = []; grid = collections.defaultdict(list); seen_z = []
+    for ids_, ow, sp, nid, hw, rb, wid in drv:
+        for a, b in zip(ids_, ids_[1:]): grid[nodes[a][0] >> 12, nodes[a][1] >> 12].append((nodes[a], hw, sp))
+    for e in radars((lat - dlat, lon - dlon, lat + dlat, lon + dlon), cache):
+        x, y = world(e['lat'], e['lon']); near = [(math.hypot(q[0] - x, q[1] - y), hw, sp) for i in (-1, 0, 1) for j in (-1, 0, 1) for q, hw, sp in grid.get(((x >> 12) + i, (y >> 12) + j), ())]
+        if not near: continue
+        d, hw, sp = min(near); r = 2000 if hw == W_MOTOR else 1000 if sp > 50 else 300; rnd = random.Random(); a = rnd.uniform(0, 2 * math.pi); s = rnd.uniform(.25, .8) * r / M
+        zx, zy = int(x + s * math.cos(a)), int(y + s * math.sin(a))
+        if any(k == hw // W_MOTOR and math.hypot(zx - u, zy - v) * M < r * .7 for u, v, w, k in seen_z): continue       # deux zones presque confondues n'en font qu'une
+        seen_z.append((zx, zy, r, hw // W_MOTOR))
+    zones = seen_z
     # --- lieux, stations, index de recherche ---
     places = []; search = []
     for i, t in pois.items():
@@ -291,12 +316,13 @@ def build(lat, lon, km, out, cache):
     o_idx = part(b''.join(struct.pack('<III', *i) for i in idx)); o_nodes = part(b''.join(struct.pack('<ii', *nodes[i]) for i in ids))
     o_first = part(struct.pack('<%dI' % len(first), *first)); o_edges = part(b''.join(struct.pack('<IHHI', e[1], *e[2:]) for e in E))
     o_bans = part(b''.join(struct.pack('<III', *b) for b in bans)); o_search = part(b''.join(struct.pack('<iiI', *s) for s in sb)); nsz = len(names.b); o_names = part(bytes(names.b))
-    hdr = struct.pack('<13I6i5i', 0x32504d50, 1, len(idx), o_idx, len(ids), o_nodes, len(E), o_first, o_edges, len(sb), o_search, nsz, o_names, cx, cy, X0, Y0, X1, Y1, len(bans), o_bans, 0, 0, 0)
+    o_zones = part(b''.join(struct.pack('<iiii', *z) for z in zones))
+    hdr = struct.pack('<13I6i5i', 0x32504d50, 1, len(idx), o_idx, len(ids), o_nodes, len(E), o_first, o_edges, len(sb), o_search, nsz, o_names, cx, cy, X0, Y0, X1, Y1, len(bans), o_bans, len(zones), o_zones, 0)
     assert len(hdr) == base
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, 'wb') as f: f.write(hdr); f.write(body); [f.write(p) for p in parts]
     ram = (len(ids) * 20 + len(E) * 12 + len(bans) * 12 + nsz + len(sb) * 12) / 1e6
-    print(f'{out} : {os.path.getsize(out) / 1e6:.1f} Mo, {len(ids)} carrefours, {len(E)} troncons, {len(bans)} virages interdits, {len(sb)} adresses, ~{ram:.0f} Mo de RAM, {time.time() - t0:.0f} s')
+    print(f'{out} : {os.path.getsize(out) / 1e6:.1f} Mo, {len(ids)} carrefours, {len(E)} troncons, {len(bans)} virages interdits, {len(zones)} zones de danger, {len(sb)} adresses, ~{ram:.0f} Mo de RAM, {time.time() - t0:.0f} s')
     if ram > 26: print('ATTENTION : trop gros pour la memoire de la PSP. Reduis --rayon.')
 
 if __name__ == '__main__':

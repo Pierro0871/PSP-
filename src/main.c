@@ -32,7 +32,7 @@ static int buttons(unsigned int b) {
 }
 static void remember(void) {
     if (au_index < 0) return;
-    snprintf(cfg.last, sizeof cfg.last, "%s", tracks[au_index].path); cfg.lastpos = au_pos();
+    snprintf(cfg.last, sizeof cfg.last, "%s", tracks[au_index].path); cfg.lastpos = au_pos(); rep_note();
 }
 
 int main(int argc, char **argv) {
@@ -68,15 +68,15 @@ int main(int argc, char **argv) {
         if (b && b == prev) { if (++hold > 22 && hold % 5 == 0) rep |= b & (B_UP | B_DOWN | B_LEFT | B_RIGHT | B_SQ); } else hold = 0;
         prev = b; if (lx * lx + ly * ly < 45 * 45) lx = ly = 0;
         if (resumed) { resumed = 0; ui_resumed(); scePowerSetClockFrequency(333, 333, 166); if (cfg.gps == 1) gps_start(); }
-        if (ui_power(hit, dt)) { remember(); cfg_save(); jr_save(1); scePowerRequestSuspend(); }     // contact coupe depuis 30 s
+        if (ui_power(hit, dt)) { remember(); cfg_save(); jr_save(1); tr_flush(); lib_save(); scePowerRequestSuspend(); }     // contact coupe depuis 30 s
         gps_tick(dt); if (frame++ % 6 == 0) rt_update();
         ui_frame(hit, rep, b, lx, ly, dt); gfx_present(cfg.scan);
         if (!au_paused || gps.state == GPS_FIX || gps.state == GPS_SEARCH) scePowerTick(0);    // pas de veille en roulant
         tsave += dt; tlook += dt;
         if (tlook > 20) { tlook = 0; gfx_set_look(cfg.theme, cfg.car, ui_is_night()); }
-        if ((au_index != seen && tsave > 4) || tsave > 45) { seen = au_index; tsave = 0; remember(); cfg_save(); jr_save(0); }
+        if ((au_index != seen && tsave > 4) || tsave > 45) { seen = au_index; tsave = 0; remember(); cfg_save(); jr_save(0); lib_save(); }
     }
-    remember(); cfg_save(); jr_save(1); au_shutdown(); gps_stop();
+    remember(); cfg_save(); jr_save(1); tr_flush(); lib_save(); au_shutdown(); gps_stop();
     sceKernelExitGame();
     return 0;
 }

@@ -31,7 +31,7 @@ void jr_tick(float dt, const char *rue) {                       // seulement ave
     if (cfg.gps != 1 || gps.state != GPS_FIX || car_kmh < 5) return;
     int t = jr_now(); Trip *c = trips;
     if (!ntrips || t - c->t1 > 20 || t < c->t1) {
-        if (ntrips && c->m < 200) { memmove(trips, trips + 1, --ntrips * sizeof *trips); }       // quelques metres sur un parking ne comptent pas
+        if (ntrips && c->m < 200) { tr_drop(c->t0); memmove(trips, trips + 1, --ntrips * sizeof *trips); }       // quelques metres sur un parking ne comptent pas
         if (ntrips == MAXTRIP) ntrips--; memmove(trips + 1, trips, ntrips * sizeof *trips); ntrips++;
         memset(c, 0, sizeof *c); c->t0 = t; acc = secs = 0;
     }

@@ -74,18 +74,18 @@ static int cfg_read(const char *name) {
 static void lim(int *v, int a, int b) { if (*v < a) *v = a; if (*v > b) *v = b; }
 void cfg_load(void) {
     memset(&cfg, 0, sizeof cfg);
-    cfg.night = 2; cfg.repeat = 1; cfg.autoplay = 1; cfg.gps = 1; cfg.mode7 = 1; cfg.alert = 1; cfg.beep = 1; cfg.zoom = 2; cfg.autooff = 1; cfg.conso = 90; cfg.tank = 58; cfg.voix = 1; cfg.fondu = 4; cfg.hsv[0] = 357; cfg.hsv[1] = 84; cfg.hsv[2] = 82;
+    cfg.night = 2; cfg.repeat = 1; cfg.autoplay = 1; cfg.gps = 1; cfg.mode7 = 1; cfg.alert = 1; cfg.beep = 1; cfg.zoom = 2; cfg.autooff = 1; cfg.conso = 90; cfg.tank = 58; cfg.voix = 1; cfg.fondu = 4; cfg.hsv[0] = 357; cfg.hsv[1] = 84; cfg.hsv[2] = 82; cfg.zones = cfg.pause = cfg.trace = cfg.paroles = 1; cfg.ecran = 2;
     if (!cfg_read("probe.cfg")) cfg_read("probe.tmp");           // contact coupe juste avant le renommage
     cfg.last[511] = 0; cfg.map[63] = 0; lim(&cfg.nfav, 0, 8); lim(&cfg.nrec, 0, 6); cfg.dest.name[47] = 0;
     for (int i = 0; i < 8; i++) cfg.fav[i].name[27] = 0;
     for (int i = 0; i < 6; i++) cfg.rec[i].name[47] = 0;
-    lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 6); lim(&cfg.night, 0, 2); lim(&cfg.eq, 0, 6); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 3); lim(&cfg.zoom, 0, 9);
+    lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 6); lim(&cfg.night, 0, 4); lim(&cfg.eq, 0, 6); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 4); lim(&cfg.zoom, 0, 9);
     lim(&cfg.conso, 40, 200); lim(&cfg.tank, 30, 90); if (cfg.fuelm < 0) cfg.fuelm = 0;
-    lim(&cfg.route, 0, 2); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 2); lim(&cfg.facade, 0, 2); cfg.queue[255] = 0;
+    lim(&cfg.route, 0, 2); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 4); lim(&cfg.paroles, 0, 2); lim(&cfg.ecran, 0, 3); lim(&cfg.facade, 0, 2); cfg.queue[255] = 0;
     lim(&cfg.hsv[0], 0, 359); lim(&cfg.hsv[1], 0, 100); lim(&cfg.hsv[2], 10, 100);
     for (int i = 0; i < 5; i++) lim(&cfg.band[i], -12, 12);
     for (int i = 0; i < 4; i++) cfg.step[i].name[47] = 0;
-    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff, &cfg.voix}; for (int i = 0; i < 9; i++) *b[i] = !!*b[i];
+    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff, &cfg.voix, &cfg.zones, &cfg.pause, &cfg.trace}; for (int i = 0; i < 12; i++) *b[i] = !!*b[i];
     if (!(cfg.odo >= 0 && cfg.odo < 1e7f)) cfg.odo = 0;
     if (!(cfg.best >= 0 && cfg.best < 100)) cfg.best = 0;
 }

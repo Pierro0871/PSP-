@@ -102,6 +102,7 @@ static void paint(void) {                                       // peinture pers
     for (int i = 0; i < 6; i++) { st[i] = 0; for (int j = 0; j < 3; j++) { float x = t[q][j] * v * k[i]; if (x > 255) x = 255; st[i] = st[i] << 8 | (int)(x + (255 - x) * w[i]); } }
     ramp(88, 8, st, 6);
 }
+static int moment; void gfx_moment(int m) { moment = m; }
 void gfx_set_look(int theme, int car, int night) {
     static const unsigned int sky[2][6] = {{0x3c70a8, 0x5a8cbc, 0x86aecc, 0xb4ccda, 0xd4dedf, 0xe8e8de}, {0x04060c, 0x070b16, 0x0c1424, 0x162238, 0x243248, 0x3c4858}};   // jour, nuit
     // retroeclairage des cadrans : vert, ambre, rouge, bleu
@@ -122,6 +123,10 @@ void gfx_set_look(int theme, int car, int night) {
     for (int i = 0; i < 16; i++) hex(96 + i, day[i]);
     hex(117, 0x3c88c4); hex(118, 0xffe8b0); hex(119, 0x24272a);
     for (int i = 0; i < 5; i++) hex(112 + i, lcd[theme][i]);
+    if (!night && moment) {                                      // fond de studio teinte : rose pale a l'aube, orange au couchant
+        static const unsigned char te[2][3] = {{100, 88, 92}, {108, 84, 62}};
+        for (int i = 120; i < 128; i++) for (int c = 0; c < 3; c++) { int v = pal[i][c] * te[moment - 1][c] / 100; pal[i][c] = v > 255 ? 255 : v; }
+    }
     if (night) for (int i = 1; i < 256; i++) if (i < 16 || i > 31) {      // nuit : moins de bleu et de lumiere
         pal[i][0] = pal[i][0] * 74 / 100; pal[i][1] = pal[i][1] * 65 / 100; pal[i][2] = pal[i][2] * 62 / 100;
     }

@@ -34,7 +34,7 @@ enum { PSP_O_RDONLY = 1, PSP_O_WRONLY = 2, PSP_O_CREAT = 0x200, PSP_O_TRUNC = 0x
 typedef struct { struct { int st_mode; int st_size; } d_stat; char d_name[256]; } SceIoDirent;
 #define FIO_S_ISDIR(m) ((m) & 1)
 int sceIoOpen(const char *p, int f, int m); int sceIoRead(int f, void *b, int n); int sceIoWrite(int f, const void *b, int n); int sceIoLseek32(int f, int o, int w); int sceIoClose(int f);
-int sceIoRemove(const char *p); int sceIoRename(const char *a, const char *b); int sceIoDopen(const char *p); int sceIoDread(int d, SceIoDirent *e); int sceIoDclose(int d);
+int sceIoMkdir(const char *p, int m); int sceIoRemove(const char *p); int sceIoRename(const char *a, const char *b); int sceIoDopen(const char *p); int sceIoDread(int d, SceIoDirent *e); int sceIoDclose(int d);
 // USB et GPS
 enum { PSP_USB_MODULE_ACC = 1, PSP_USB_MODULE_GPS, PSP_USB_ACTIVATED = 0x200, PSP_USBGPS_PID = 0x1c9, PSP_USBGPS_INIT_DATA_LOCATION_MS0 = 0, PSP_USBGPS_STATE_BUSY = 1, PSP_USBGPS_STATE_WORKING = 2 };
 #define PSP_USBBUS_DRIVERNAME "bus"

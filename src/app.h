@@ -14,7 +14,7 @@ int  file_put(const char *name, const void *b, int n);   // ecrit dans le dossie
 // ---------- reglages ----------
 typedef struct { int x, y; char name[48]; } Place;
 typedef struct {
-    int theme, car, night;       // night : 0 jour, 1 nuit, 2 auto
+    int theme, car, night;       // night : 0 jour, 1 nuit, 2 auto, 3 aube, 4 couchant
     int scan, eq, shuffle, repeat, autoplay;
     int gps;                     // 0 arret, 1 PSP-290, 2 demo
     int scene;                   // decor de l'ecran K7
@@ -33,8 +33,10 @@ typedef struct {
     int nstep; Place step[4];    // etapes avant la destination
     int fondu, band[5];          // secondes ; egaliseur perso en dB
     int hsv[3];                  // peinture perso
-    int meteo, facade;           // 0 sec, 1 reflets, 2 pluie ; habillage de l'autoradio
+    int meteo, facade;           // 0 sec, 1 reflets, 2 pluie, 3 neige, 4 brouillard ; habillage de l'autoradio
     char queue[256];             // file d'attente en cours, voir lib_queue
+    int zones, pause, trace;     // alerte de zone, rappel apres deux heures, parcours enregistre
+    int paroles, ecran;          // 0 non, 1 bandeau, 2 plein ecran ; ecran de veille : 0 non, 1..3 = 2, 5, 10 minutes
 } Config;
 extern Config cfg;
 extern char app_dir[256];
@@ -45,7 +47,7 @@ void cfg_save(void);
 #define MAXT 5000
 #define MAXD 500
 #define MAXL 40
-typedef struct { char *path; short dir; unsigned char fav; volatile unsigned char tagged; unsigned int h, h2, h1; int size; char *ti, *ar, *al; } Track;   // ti, ar, al : titre, artiste, album
+typedef struct { char *path; short dir; unsigned char fav; volatile unsigned char tagged; unsigned int h, h2, h1; int size, plays; char *ti, *ar, *al; } Track;   // ti, ar, al : titre, artiste, album
 typedef struct { char *path; int first, count; } Dir;
 extern Track *tracks; extern int ntracks;
 extern Dir *dirs; extern int ndirs;
@@ -58,6 +60,15 @@ int  lib_favs(int *out);
 void lib_fav(int t);                                       // ajoute ou retire
 int  lib_find(const char *q, int *out, int max);
 void lib_queue(const char *q, int t);
+int  lib_top(int *out);                                    // les plus ecoutes, 50 au plus
+void lib_play(int t);                                      // une ecoute de plus
+void rep_note(void);                                       // retient ou en est la file d'attente en cours
+int  rep_get(const char *q, int t, int *ms);               // piste ou reprendre, -1 si aucune ; t : une piste du dossier pour "D"
+void lib_save(void);                                       // ecoutes et reprises
+char *slurp(const char *path, int *len);                   // fichier entier, termine par un zero
+
+// ---------- paroles ----------
+extern int lrc_n; void lrc_load(const char *path); int lrc_at(int ms); const char *lrc_txt(int i); int lrc_ms(int i);
 void fold(const char *in, char *out, int n);               // Latin-1 vers capitales sans accent
 const char *lib_name(const char *path, char *out, int n); // nom lisible en Latin-1
 void to_latin1(const char *in, char *out, int n);          // UTF-8 (ou Latin-1) vers Latin-1
@@ -82,7 +93,7 @@ void au_queue_dir(int dir);                    // -1 = toute la bibliotheque
 void au_queue_list(const int *t, int n);
 int  au_qpos(int *n);                          // rang dans la file d'attente
 int  id3_read(MFile *f, TrackInfo *t, int *end);
-enum { V_500, V_200, V_GAUCHE, V_DROITE, V_LGAUCHE, V_LDROITE, V_FGAUCHE, V_FDROITE, V_DEMI, V_RP1, V_BIENTOT = V_RP1 + 6, V_ARRIVE, V_ETAPE, V_RECALCUL, V_DEPART, V_PLEIN, NVOIX };
+enum { V_500, V_200, V_GAUCHE, V_DROITE, V_LGAUCHE, V_LDROITE, V_FGAUCHE, V_FDROITE, V_DEMI, V_RP1, V_BIENTOT = V_RP1 + 6, V_ARRIVE, V_ETAPE, V_RECALCUL, V_DEPART, V_PLEIN, V_PAUSE, V_ZONE, V_PUISG, V_PUISD, NVOIX };
 int  au_say(int a, int b);                     // phrase en un ou deux morceaux (b = -1) ; 0 si la voix est coupee ou absente
 extern volatile int au_speaking;
 void au_reshuffle(void);
@@ -132,6 +143,8 @@ typedef struct { unsigned int to; unsigned short t, len; unsigned int name; } Ed
 typedef struct { int x, y; } Node;
 typedef struct { unsigned int via, from, to; } Ban;                // virage interdit ; tries
 extern Ban *map_bans; extern int map_nbans;
+typedef struct { int x, y, r, auto_; } Zone;                      // zone de danger : centre decale, rayon en metres, 1 = autoroute
+extern Zone *map_zones; extern int map_nzones;
 extern int map_ok, map_cx, map_cy, map_nnodes, map_nedges, map_nsearch;
 extern Node *map_nodes; extern unsigned int *map_first; extern Edge *map_edges; extern Search *map_search;
 extern char *map_names;
@@ -146,6 +159,10 @@ double world_mpu(int y);                       // metres par unite monde
 void ll_to_world(double lat, double lon, int *x, int *y);
 void world_to_ll(int x, int y, double *lat, double *lon);
 float dist_m(int x0, int y0, int x1, int y1);
+
+// ---------- trace du trajet ----------
+void tr_tick(float dt); void tr_flush(void); void tr_drop(int t0); int tr_load(int t0, Node **out);
+extern float route_s; extern int zone_ici;                // secondes au volant sans vraie pause ; dans une zone de danger
 
 // ---------- itineraire ----------
 enum { MV_STRAIGHT, MV_SLIGHT, MV_TURN, MV_SHARP, MV_UTURN, MV_ROUND, MV_ARRIVE };
