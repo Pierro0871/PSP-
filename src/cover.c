@@ -19,7 +19,7 @@ static SceUID sema; static volatile int state;               // 0 libre, 1 en co
 static struct { char path[512]; int off, len; } rq;
 static unsigned char out[COVER * COVER], cpal[64][3];
 
-static unsigned char *slurp(const char *p, int off, int *len) {
+static unsigned char *lire_bloc(const char *p, int off, int *len) {
     MFile f; if (mf_open(&f, p) < 0) return 0;
     if (!off) *len = f.size;
     unsigned char *b = 0;
@@ -69,10 +69,10 @@ static int worker(SceSize a, void *arg) {
     static const char *nm[] = {"cover.jpg", "folder.jpg", "Cover.jpg", "Folder.jpg", "cover.png"};
     for (;;) {
         sceKernelWaitSema(sema, 1, 0);
-        int ok = 0, len = rq.len; unsigned char *b = rq.len ? slurp(rq.path, rq.off, &len) : 0;
+        int ok = 0, len = rq.len; unsigned char *b = rq.len ? lire_bloc(rq.path, rq.off, &len) : 0;
         if (b) { ok = make(b, len); free(b); }
         char *s = strrchr(rq.path, '/');
-        for (int i = 0; !ok && s && i < 5; i++) { char p[560]; snprintf(p, sizeof p, "%.*s/%s", (int)(s - rq.path), rq.path, nm[i]); len = 0; if ((b = slurp(p, 0, &len))) { ok = make(b, len); free(b); } }
+        for (int i = 0; !ok && s && i < 5; i++) { char p[560]; snprintf(p, sizeof p, "%.*s/%s", (int)(s - rq.path), rq.path, nm[i]); len = 0; if ((b = lire_bloc(p, 0, &len))) { ok = make(b, len); free(b); } }
         state = ok ? 2 : 3;
     }
     return 0;
