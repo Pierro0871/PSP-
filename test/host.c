@@ -124,7 +124,9 @@ static void essai1(void) {                                     // ancien fichier
         rt_go(rt_dx, rt_dy, rt_dest); attend(.1f); jusqua(RT_OK, 20); gkmh = 0; nd += rt_mv[0].type == MV_UTURN; nl += abs((int)rt_total - l0) > 20; attend(1);
     }
     CHECK(nd + nl >= 2, "a contresens, 5 departs : %d demi-tours, %d autres chemins", nd, nl); glat = 51.5079; glon = -0.1281; attend(1.5f); rt_go(rt_dx, rt_dy, rt_dest); attend(.1f); jusqua(RT_OK, 20);
-    suit = 1; gkmh = 45; attend(4); photo("07_carte"); appui(R1); attend(.5f); photo("08_bord"); appui(TRI); attend(.3f); photo("09_bord2");
+    suit = 1; gkmh = 45; attend(4); photo("07_carte");
+    for (int k = 0; k < 2; k++) { cfg.night = k; attend(1.2f); float e = 0; for (int i = 0; i < 3000 && fabsf(e) < 14; i++) { usleep(300); e = fmodf(gps.course - car_hdg + 900, 360) - 180; } attend(.15f); photo(k ? "07c_nuit" : "07b_virage"); } cfg.night = 0; attend(1.2f);
+    appui(R1); attend(.5f); photo("08_bord"); appui(TRI); attend(.3f); photo("09_bord2");
     appui(X); appui(X); CHECK(cfg.fuelm < 100, "plein note"); attend(4.5f); appui(R1); appui(R1);
     float dist = 9999; for (int i = 0; i < 1500 && dist > 110; i++) { attend(.05f); if (rt_state != RT_OK) break; rt_next(&dist); } photo("10_k7_guidage");
     appui(L1); appui(PSP_CTRL_SELECT); attend(.2f); photo("11_nuit"); appui(O); attend(.2f);

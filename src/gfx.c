@@ -193,6 +193,9 @@ void poly(const short *p, int n, int c) {
 void spr(const Sprite *s, int x, int y) {
     for (int j = 0; j < s->h; j++) for (int i = 0; i < s->w; i++) { int v = s->px[j * s->w + i]; if (v) px(x + i, y + j, v); }
 }
+void spr_flip(const Sprite *s, int x, int y) {
+    for (int j = 0; j < s->h; j++) for (int i = 0; i < s->w; i++) { int v = s->px[j * s->w + i]; if (v) px(x + s->w - 1 - i, y + j, v); }
+}
 void glow(int cx, int cy, int r, int c, int force) {
     static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) { int d = x * x + y * y; if (d < r * r && force * (r * r - d) / (r * r) > bay[(cy + y) & 3][(cx + x) & 3]) px(cx + x, cy + y, c); }

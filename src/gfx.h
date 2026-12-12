@@ -41,6 +41,7 @@ void poly(const short *xy, int n, int c);         // remplissage pair-impair
 void dither(int x, int y, int w, int h, int c);   // damier
 void circle(int cx, int cy, int r, int c);        // disque plein
 void spr(const Sprite *s, int x, int y);
+void spr_flip(const Sprite *s, int x, int y);                 // en miroir
 void spr_scaled(const Sprite *s, int cx, int by, float sc);   // ancre : bas-centre
 void glow(int cx, int cy, int r, int c, int force);           // halo trame
 void spr_tint(const Sprite *s, int x, int y, int c1, int c2, int flip, int scale);

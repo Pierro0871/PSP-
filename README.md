@@ -82,4 +82,4 @@ Projet personnel, sans lien avec Ford ni Sony.
 
 Tous les dessins de la Probe sont des PNG transparents dans le dossier `art/` : ouvre-les dans Photoshop, modifie-les au crayon
 (outil 1 pixel) en gardant leur taille, puis lance `python tools/gen_assets.py`. `av_0` à `av_3` : 3/4 avant (phares fermés, à mi-course,
-levés, allumés) ; `ar_0` : 3/4 arrière ; `cote_*` / `coten_*` : profil jour / nuit, trois positions de roue ; `car_rear` / `car_rear_n` : dos, feux éteints / allumés.
+levés, allumés) ; `ar_0` : 3/4 arrière ; `cote_*` / `coten_*` : profil jour / nuit, trois positions de roue ; `car_rear` / `car_rear_n` : dos, feux éteints / allumés ; `carte_*` / `carten_*` : vue de 3/4 dessus pour la carte, trois angles, jour / nuit.

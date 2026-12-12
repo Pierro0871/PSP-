@@ -1,4 +1,4 @@
-"""Petits dessins faits main : la mini Probe de la carte et la cassette. La voiture est dans le dossier art/."""
+"""Dessin fait main : la cassette. La voiture est dans le dossier art/."""
 
 K = 1
 N = lambda i: 2 + i
@@ -8,32 +8,6 @@ Y = lambda i: 56 + i
 R = lambda i: 64 + i
 T = lambda i: 80 + i
 C = lambda i: 88 + i
-
-def mini(Spr):
-    """la Probe vue de dos pour la carte Mode 7"""
-    g = [".........11111111.........",
-         ".......11hhhhhhhh11.......",
-         "......1wggggggggggw1......",
-         ".....1wggGGggGGggggw1.....",
-         "....1wgGGggGGgggggggw1....",
-         "...1hhhhhhhhhhhhhhhhhh1...",
-         "..1mmmmmmmmmmmmmmmmmmmm1..",
-         ".111111111111111111111111.",
-         ".1yyyrrrrs1dddd1srrrryyy1.",
-         ".1yyyrrrrs1dddd1srrrryyy1.",
-         ".1mmmmmmmmmmmmmmmmmmmmmm1.",
-         ".1hhhhhhhhhhhhhhhhhhhhhh1.",
-         ".1mmmmmmm1YYYYYY1mmmmmmm1.",
-         ".1llllllllllllllllssllll1.",
-         "..1tt1111111111111111tt1..",
-         "..1111..............1111.."]
-    col = {'1': K, 'h': C(5), 'm': C(4), 'l': C(2), 'w': N(1), 'g': N(3), 'G': N(4), 'y': Y(5), 'r': R(5), 'd': R(3), 'Y': Y(6), 's': N(6), 't': T(1)}
-    s = Spr(26, 16)
-    for y, r in enumerate(g):
-        assert len(r) == 26, (y, len(r))
-        for x, ch in enumerate(r):
-            if ch != '.': s.im.putpixel((x, y), col[ch])
-    return s
 
 def cassette(Spr):
     s = Spr(112, 70); d = s.d; A = lambda i: 40 + i

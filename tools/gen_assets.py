@@ -192,8 +192,8 @@ def main():
         if d[0] == 'E': g = [(0x30, 0x18), (0x0c, 0x18), (0x0c, 0x1e), (0x33, 0)][(0x301, 0x300, 0x302, 0x308).index(ac)] + (0x3f, 0x03, 0x1f, 0x03, 0x3f, 0)   # sans empattement : reste lisible
         ext[i] = list(g)
     FONT = basic + [[0] * 8] * 32 + ext
-    SPR = {'mini': probe_art.mini(Spr), 'cassette': probe_art.cassette(Spr)}
-    for n in ('av_0', 'av_1', 'av_2', 'av_3', 'ar_0', 'cote_0', 'cote_1', 'cote_2', 'coten_0', 'coten_1', 'coten_2', 'car_rear', 'car_rear_n'): SPR[n] = art(n)
+    SPR = {'cassette': probe_art.cassette(Spr)}
+    for n in ('av_0', 'av_1', 'av_2', 'av_3', 'ar_0', 'cote_0', 'cote_1', 'cote_2', 'coten_0', 'coten_1', 'coten_2', 'car_rear', 'car_rear_n', 'carte_0', 'carte_1', 'carte_2', 'carten_0', 'carten_1', 'carten_2'): SPR[n] = art(n)
     for c in 'PROBE': SPR['lg_' + c] = lettre(c, 26, True, CHROME)
     SPR['lg_16v'] = mot('2.0 16V', 10, False, lambda v: R(4))
     out = ['/* Genere par tools/gen_assets.py - ne pas modifier */', '#pragma once', 'typedef struct { short w, h; const unsigned char *px; } Sprite;']

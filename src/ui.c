@@ -406,6 +406,13 @@ static void draw_route(const View *v) {
     }
     clip_reset();
 }
+static void draw_probe(int sx, int sy, float dt) {              // vue de 3/4 dessus ; le nez part dans le virage avant que la carte ne tourne
+    static const Sprite *f[2][3] = {{&spr_carte_0, &spr_carte_1, &spr_carte_2}, {&spr_carten_0, &spr_carten_1, &spr_carten_2}}; static float lacet;
+    float d = car_kmh > 3 ? fmodf(gps.course - car_hdg + 900, 360) - 180 : 0; lacet += (d - lacet) * (dt * 8 > 1 ? 1 : dt * 8);
+    float a = fabsf(lacet); int k = a < 6 ? 0 : a < 20 ? 1 : 2, x = sx - 26, y = sy - 25;
+    if (isnight) { glow(sx - 9, sy + 8, 10, R(5), 6); glow(sx + 9, sy + 8, 10, R(5), 6); }
+    if (lacet < 0) spr_flip(f[isnight][k], x, y); else spr(f[isnight][k], x, y);
+}
 static void draw_car(int sx, int sy, float deg, int tilt) {
     static const signed char p[4][2] = {{0, -10}, {7, 7}, {0, 3}, {-7, 7}};
     float a = deg / 57.29578f, c = cosf(a), s = sinf(a); short q[8], r[8];
@@ -488,7 +495,7 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
     map_draw(&v, T);
     if (rt_state == RT_OK) draw_route(&v);
     if ((rt_state == RT_OK || rt_state == RT_BUSY) && map_point(&v, rt_dx, rt_dy, &sx, &sy)) spr_tint(&spr_ic_flag, sx - 1, sy - 10, N(7), R(5), 0, 1);
-    if (car_ok && map_point(&v, car_x, car_y, &sx, &sy)) { if (tilt) { glow(sx, sy + 3, 13, K, 8); spr(&spr_mini, sx - 13, sy - 9); if (isnight) { glow(sx - 9, sy - 1, 5, R(6), 6); glow(sx + 9, sy - 1, 5, R(6), 6); } } else draw_car(sx, sy, car_hdg - v.hdg, 0); }
+    if (car_ok && map_point(&v, car_x, car_y, &sx, &sy)) { if (tilt) draw_probe(sx, sy, dt); else draw_car(sx, sy, car_hdg - v.hdg, 0); }
     if (panning) { hline(116, 124, 67, N(7)); rect(120, 63, 1, 9, N(7)); }
 
     if (T - st_t > 20) { st_t = T; street[0] = 0; limit = 0; if (car_ok) map_street(car_x, car_y, street, sizeof street, &limit); }
