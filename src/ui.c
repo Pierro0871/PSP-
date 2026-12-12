@@ -116,8 +116,8 @@ static void scene_road(void) {
     sky(11, 56, curve * 20); road(56, 92);
     int bump = (int)(roadpos * 3) % 7 == 0 && !au_paused, x = 72 + (int)(curve * 10);
     if (isnight) { glow(x + 48, 64, 40, Y(5), 7); }            // faisceaux des phares devant la voiture
-    spr(&spr_car_rear, x, 27 + bump);
-    if (isnight || au_paused) { glow(x + 26, 62 + bump, 10, R(6), au_paused ? 9 : 5); glow(x + 69, 62 + bump, 10, R(6), au_paused ? 9 : 5); }
+    spr(&spr_car_rear, x, 30 + bump);
+    if (isnight || au_paused) { glow(x + 25, 59 + bump, 10, R(6), au_paused ? 9 : 5); glow(x + 70, 59 + bump, 10, R(6), au_paused ? 9 : 5); }
 }
 static void scene_cruise(void) {                               // travelling lateral
     static const Sprite *fr[2][3] = {{&spr_cote_0, &spr_cote_1, &spr_cote_2}, {&spr_coten_0, &spr_coten_1, &spr_coten_2}}; int d = roadpos * 14;
@@ -129,11 +129,11 @@ static void scene_cruise(void) {                               // travelling lat
     for (int x = d * 2 % 60 - 60; x < SW; x += 60) rect(x, 89, 26, 2, N(5));
     for (int x = d * 2 % 37 - 37; x < SW; x += 37) px(x, 82 + (x & 3), T(3));
     int b = au_paused ? 0 : energy > .62f;
-    spr(fr[isnight][(int)(roadpos * 1.7f) % 3], 32, 26 - b);
+    spr(fr[isnight][(int)(roadpos * 1.7f) % 3], 32, 22 - b);
     if (isnight) {                                             // faisceau trame vers l'avant, feux arriere
         static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-        int lx = 32 + PHARE_COTE0X, ly = 26 + PHARE_COTE0Y; for (int x = 0; x < lx; x++) { int s = lx - x; for (int y = ly - 1 - s / 9; y < ly + 2 + s * 5 / 9; y++) if (2 + x * 8 / lx > bay[y & 3][x & 3]) px(x, y, Y(6)); }
-        glow(lx, ly, 7, Y(7), 7); glow(32 + 162, 26 + 31, 11, R(6), 5);
+        int lx = 32 + PHARE_COTE0X, ly = 22 + PHARE_COTE0Y; for (int x = 0; x < lx; x++) { int s = lx - x; for (int y = ly - 1 - s / 9; y < ly + 2 + s * 5 / 9; y++) if (2 + x * 8 / lx > bay[y & 3][x & 3]) px(x, y, Y(6)); }
+        glow(lx, ly, 7, Y(7), 7); glow(32 + 164, 22 + 36, 11, R(6), 5);
     }
     clip_reset();
 }
@@ -629,9 +629,9 @@ static void scr_set(int hit, int rep) {
     }
     scrollbar(25, 96, NOPT, 8, top);
     if (cur <= O_NIGHT) {                                      // garage : apercu en direct
-        panel(2, 62, 232, 61, K); clip_set(4, 60, 232, 123); rect(4, 64, 228, 38, isnight ? N(1) : N(5)); rect(4, 102, 228, 21, isnight ? N(0) : N(4)); hline(4, 231, 102, isnight ? K : N(3));
+        panel(2, 62, 232, 61, K); clip_set(4, 57, 232, 123); rect(4, 64, 228, 38, isnight ? N(1) : N(5)); rect(4, 102, 228, 21, isnight ? N(0) : N(4)); hline(4, 231, 102, isnight ? K : N(3));
         for (int x = 4; x < 232; x += 2) px(x, 101, isnight ? N(0) : N(4));
-        if (T / 240 & 1) spr(&spr_ar_0, 30, 57); else { spr(isnight ? &spr_av_3 : &spr_av_0, 30, 57); if (isnight) { glow(30 + PHARE_AV0X, 57 + PHARE_AV0Y, 10, Y(6), 7); glow(30 + PHARE_AV1X, 57 + PHARE_AV1Y, 10, Y(6), 7); } }
+        if (T / 240 & 1) spr(&spr_ar_0, 30, 55); else { spr(isnight ? &spr_av_3 : &spr_av_0, 30, 55); if (isnight) { glow(30 + PHARE_AV0X, 55 + PHARE_AV0Y, 10, Y(6), 7); glow(30 + PHARE_AV1X, 55 + PHARE_AV1Y, 10, Y(6), 7); } }
         clip_reset();
     }
     rect(0, 123, SW, 13, K); text3(4, 127, gps_text(b), gps.state == GPS_FIX ? G(6) : Y(5));

@@ -67,3 +67,9 @@ Avec [pspdev](https://github.com/pspdev/pspdev) : `make`. Les graphismes se rég
 - Décodeurs [dr_libs](https://github.com/mackron/dr_libs) et [stb_image](https://github.com/nothings/stb), police font8x8 : domaine public.
 
 Projet personnel, sans lien avec Ford ni Sony.
+
+## Redessiner la voiture
+
+Tous les dessins de la Probe sont des PNG transparents dans le dossier `art/` : ouvre-les dans Photoshop, modifie-les au crayon
+(outil 1 pixel) en gardant leur taille, puis lance `python tools/gen_assets.py`. `av_0` à `av_3` : 3/4 avant (phares fermés, à mi-course,
+levés, allumés) ; `ar_0` : 3/4 arrière ; `cote_*` / `coten_*` : profil jour / nuit, trois positions de roue ; `car_rear` : dos.

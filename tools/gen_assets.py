@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Dessine tous les sprites pixel art et genere src/assets.h + ICON0/PIC1.
-Necessite Pillow et numpy.  Usage : python tools/gen_assets.py"""
+La Probe vient des PNG de art/ : on peut les redessiner en gardant leur taille. Necessite Pillow.  Usage : python tools/gen_assets.py"""
 import math, os, re
 from PIL import Image, ImageDraw
 
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import probe_art, probe3d
+import probe_art
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # --- index de palette (identiques a gfx.h) ---
 K = 1
@@ -168,6 +168,16 @@ def icon_sprite(rows, c1=N(7), c2=N(3)):
             if ch != '.': s.im.putpixel((x, y), c1 if ch == '#' else c2)
     return s
 
+def art(n):                                                               # dessin PNG transparent du dossier art/, converti vers la palette de l'appli
+    im = Image.open(os.path.join(ROOT, 'art', n + '.png')).convert('RGBA'); s = Spr(*im.size); memo = {}; ids = list(range(1, 16)) + list(range(32, 40)) + list(range(56, 72)) + list(range(88, 96))
+    for y in range(s.h):
+        for x in range(s.w):
+            v = im.getpixel((x, y))
+            if v[3] < 128: continue
+            if v not in memo: memo[v] = min(ids, key=lambda k: sum((a - b) ** 2 for a, b in zip(PAL[k], v)))
+            s.im.putpixel((x, y), memo[v])
+    return s
+
 def rgb(im):
     q = im.copy(); q.putpalette([v for c in PAL for v in c]); return q.convert('RGB')
 
@@ -233,13 +243,7 @@ def main():
         ext[i] = list(g)
     FONT = basic + [[0] * 8] * 32 + ext
     SPR = {'mini': probe_art.mini(Spr), 'cassette': probe_art.cassette(Spr)}
-    av = lambda up, lit=False: probe3d.shoot(Spr, 50, 38, 176, 68, 55, dist=11, cam=1.45, up=up, lit=lit)
-    SPR.update({'av_0': av(0), 'av_1': av(.5), 'av_2': av(1), 'av_3': av(1, True), 'ar_0': probe3d.shoot(Spr, -50, 38, 176, 68, 55, dist=11, cam=1.45)})
-    for i in range(3):
-        for n, l in (('cote', 0), ('coten', 1)): SPR[f'{n}_{i}'] = probe3d.shoot(Spr, 0, 35, 176, 68, 58, dist=14, cam=1.2, up=l, lit=bool(l), rot=-i * 40)
-    SPR['car_rear'] = probe3d.shoot(Spr, -90, 30, 96, 64, 52, dist=8, cam=1.4)
-    d = SPR['car_rear'].d; d.rectangle((62, 55, 75, 61), fill=K); d.rectangle((62, 54, 75, 55), fill=C(1))
-    for x in (64, 69): d.rectangle((x, 55, x + 3, 58), fill=N(6)); d.rectangle((x + 1, 56, x + 2, 57), fill=K)     # double echappement
+    for n in ('av_0', 'av_1', 'av_2', 'av_3', 'ar_0', 'cote_0', 'cote_1', 'cote_2', 'coten_0', 'coten_1', 'coten_2', 'car_rear'): SPR[n] = art(n)
     SPR.update({'arbre': arbre(), 'nuages': nuages(), 'sign': sign(), 'lamp': lamp(), 'skyline': skyline(), 'hills': hills()})
     out = ['/* Genere par tools/gen_assets.py - ne pas modifier */', '#pragma once', 'typedef struct { short w, h; const unsigned char *px; } Sprite;']
     out.append('static const unsigned char font8[256][8] = {' + ','.join('{' + ','.join(map(str, g)) + '}' for g in FONT) + '};')
@@ -261,10 +265,10 @@ def main():
     out.append('static const unsigned char base_pal[256][3] = {' + ','.join('{%d,%d,%d}' % c for c in PAL) + '};')
     open(os.path.join(ROOT, 'src/assets.h'), 'w', newline='\n').write('\n'.join(out) + '\n')
     # XMB
-    pic = scene(240, 136, 76); paste(pic, SPR['arbre'], 2, 20); paste(pic, SPR['arbre'], 202, 18); paste(pic, SPR['av_3'], 32, 66)
+    pic = scene(240, 136, 76); paste(pic, SPR['arbre'], 2, 20); paste(pic, SPR['arbre'], 202, 18); paste(pic, SPR['av_3'], 32, 64)
     title(pic, 40, 10, 'PROBE', 4) if 0 else title(pic, 18, 10, 'PROBE', 5)
     rgb(pic).resize((480, 272), Image.NEAREST).save(os.path.join(ROOT, 'PIC1.PNG'))
-    ic = Image.new('P', (144, 80)); sc = scene(144, 80, 44); ic.paste(sc); paste(ic, probe3d.shoot(Spr, 50, 29, 144, 56, 45, dist=11, cam=1.45), 0, 26); title(ic, 12, 5, 'PROBE', 3)
+    ic = Image.new('P', (144, 80)); sc = scene(144, 80, 44); ic.paste(sc); paste(ic, art('icone'), 0, 26); title(ic, 12, 5, 'PROBE', 3)
     rgb(ic).save(os.path.join(ROOT, 'ICON0.PNG'))
     sheet = Image.new('P', (240, 480), N(2)); x = y = rowh = 0
     for n, s in SPR.items():

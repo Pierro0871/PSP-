@@ -1,4 +1,4 @@
-"""Petits dessins faits main : la mini Probe de la carte et la cassette. La voiture est dans probe3d.py."""
+"""Petits dessins faits main : la mini Probe de la carte et la cassette. La voiture est dans le dossier art/."""
 
 K = 1
 N = lambda i: 2 + i
