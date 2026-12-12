@@ -287,9 +287,16 @@ void au_play(int t, int ms) {
     if (queue_dir >= 0 && tracks[t].dir != queue_dir) queue_dir = tracks[t].dir;
     au_index = t; au_reshuffle(); au_paused = 0; send_cmd(1, t, ms);
 }
+// ---------- a suivre : passe avant la suite de la file, sans la deranger ----------
+static volatile int suite[32], nsuite;
+int au_suite(int t) { if (t < 0 || t >= ntracks || nsuite >= 32) return 0; for (int i = 0; i < nsuite; i++) if (suite[i] == t) return 0; suite[nsuite++] = t; return nsuite; }
+int au_nsuite(int *out) { int n = nsuite; if (out) for (int i = 0; i < n; i++) out[i] = suite[i]; return n; }
+void au_suite_vide(void) { nsuite = 0; }
+static int suite_pop(void) { if (nsuite <= 0) return -1; int t = suite[0]; for (int i = 1; i < nsuite; i++) suite[i - 1] = suite[i]; nsuite--; return t; }
 void au_next(int d) {
     if (!norder) return;
-    if (d < 0 && au_pos() > 4000) { send_cmd(1, order[opos], 0); return; }
+    if (d < 0 && au_pos() > 4000) { send_cmd(1, au_index >= 0 ? au_index : order[opos], 0); return; }
+    int s = d > 0 ? suite_pop() : -1; if (s >= 0) { au_index = s; send_cmd(1, s, 0); return; }
     opos = (opos + d + norder) % norder; au_index = order[opos]; send_cmd(1, order[opos], 0);
 }
 void au_seek(int ms) { if (au_index >= 0) send_cmd(2, 0, ms < 0 ? 0 : ms); }
@@ -355,12 +362,12 @@ static int dec_thread(SceSize a, void *p) {
         if (!loaded) { sceKernelDelayThread(20000); continue; }
         int n = dec_read(pcm);
         if (n <= 0) {                                  // fin de piste
-            int stop = !norder || (opos == norder - 1 && !cfg.repeat); fin(stop && cfg.repeat != 2);
+            int stop = (!norder || (opos == norder - 1 && !cfg.repeat)) && !nsuite; fin(stop && cfg.repeat != 2);
             if (cmd) continue;
             if (cfg.repeat == 2) { dec_seek(&ti, 0); start_wr = wr; base_ms = 0; continue; }
             if (stop) { loaded = 0; au_paused = 1; au_index = norder ? order[0] : -1; opos = 0;
                 if (au_index >= 0) send_cmd(1, au_index, 0); continue; }
-            opos = (opos + 1) % norder; au_index = order[opos];
+            { int sv = suite_pop(); if (sv >= 0) au_index = sv; else { opos = (opos + 1) % norder; au_index = order[opos]; } }
             if (dec_open(tracks[au_index].path, &ti) >= 0) { now = ti; au_gen++; start_wr = wr; base_ms = 0; frac = 0; }
             else send_cmd(1, au_index, 0);
             continue;

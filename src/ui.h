@@ -9,3 +9,4 @@ int  ui_is_night(void);
 int  ui_power(int hit, float dt);                      // courant de la voiture : 1 = il est temps de dormir
 void ui_resumed(void);
 int  ui_etat(int *rapide);                             // ecran courant, menu rapide ouvert (banc d'essai)
+int  ui_eco(void);                                    // mode eco actif : processeur ralenti, 30 images/s

@@ -38,6 +38,8 @@ typedef struct {
     int zones, pause, trace;     // alerte de zone, rappel apres deux heures, parcours enregistre
     int paroles, ecran;          // 0 non, 1 bandeau, 2 plein ecran ; ecran de veille : 0 non, 1..3 = 2, 5, 10 minutes
     int gros;                    // gros affichage : 0 non, 1 en roulant, 2 toujours
+    char prenom[24];             // message d'accueil
+    int eco;                     // mode eco : 0 non, 1 batterie faible, 2 toujours
 } Config;
 extern Config cfg;
 extern char app_dir[256];
@@ -48,7 +50,7 @@ void cfg_save(void);
 #define MAXT 5000
 #define MAXD 500
 #define MAXL 40
-typedef struct { char *path; short dir; unsigned char fav; volatile unsigned char tagged; unsigned int h, h2, h1; int size, plays, vu; char *ti, *ar, *al; } Track;   // ti, ar, al : titre, artiste, album ; vu : minute de la derniere ecoute
+typedef struct { char *path; short dir; unsigned char fav, note; volatile unsigned char tagged; unsigned int h, h2, h1; int size, plays, vu; char *ti, *ar, *al; } Track;   // ti, ar, al : titre, artiste, album ; vu : minute de la derniere ecoute
 typedef struct { char *path; int first, count; } Dir;
 extern Track *tracks; extern int ntracks;
 extern Dir *dirs; extern int ndirs;
@@ -65,6 +67,8 @@ int  lib_top(int *out);                                    // les plus ecoutes, 
 int  lib_mix_new(void);                                    // compose un mix : favoris, jamais ecoutes, oublies
 int  lib_mix(int *out);                                    // le mix en cours
 #define OUBLI (30 * 1440)                                  // un mois sans l'entendre
+void lib_note(int t, int n);                               // 0 a 5 etoiles
+int  lib_best(int *out);                                   // 4 et 5 etoiles, les mieux notees d'abord
 void lib_play(int t);                                      // une ecoute de plus
 void rep_note(void);                                       // retient ou en est la file d'attente en cours
 int  rep_get(const char *q, int t, int *ms);               // piste ou reprendre, -1 si aucune ; t : une piste du dossier pour "D"
@@ -93,6 +97,9 @@ void au_next(int dir);                         // +1 / -1
 void au_seek(int ms);
 int  au_pos(void);
 void au_toggle(void);
+int  au_suite(int t);                          // ajoute a "a suivre" ; 0 si deja la ou plein
+int  au_nsuite(int *out);                      // morceaux a suivre
+void au_suite_vide(void);
 void au_queue_dir(int dir);                    // -1 = toute la bibliotheque
 void au_queue_list(const int *t, int n);
 int  au_qpos(int *n);                          // rang dans la file d'attente

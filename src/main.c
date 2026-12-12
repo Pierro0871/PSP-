@@ -2,6 +2,7 @@
 #include <pspkernel.h>
 #include <pspctrl.h>
 #include <psppower.h>
+#include <pspdisplay.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "gfx.h"
@@ -67,10 +68,11 @@ int main(int argc, char **argv) {
         int b = buttons(pad.Buttons), hit = b & ~prev, rep = hit, lx = pad.Lx - 128, ly = pad.Ly - 128;
         if (b && b == prev) { if (++hold > 22 && hold % 5 == 0) rep |= b & (B_UP | B_DOWN | B_LEFT | B_RIGHT | B_SQ); } else hold = 0;
         prev = b; if (lx * lx + ly * ly < 45 * 45) lx = ly = 0;
-        if (resumed) { resumed = 0; ui_resumed(); scePowerSetClockFrequency(333, 333, 166); if (gps_mode() == 1) gps_start(); }
+        if (resumed) { resumed = 0; ui_resumed(); if (ui_eco()) scePowerSetClockFrequency(222, 222, 111); else scePowerSetClockFrequency(333, 333, 166); if (gps_mode() == 1) gps_start(); }
         if (ui_power(hit, dt)) { remember(); cfg_save(); jr_save(1); tr_flush(); lib_save(); scePowerRequestSuspend(); }     // contact coupe depuis 30 s
         gps_tick(dt); if (frame++ % 6 == 0) rt_update();
-        ui_frame(hit, rep, b, lx, ly, dt); gfx_present(cfg.scan);
+        static int eco = 0; if (frame % 60 == 1 && ui_eco() != eco) { eco = !eco; if (eco) scePowerSetClockFrequency(222, 222, 111); else scePowerSetClockFrequency(333, 333, 166); }   // mode eco : moins vite, 30 images/s
+        ui_frame(hit, rep, b, lx, ly, dt); gfx_present(cfg.scan && !eco); if (eco) sceDisplayWaitVblankStart();
         if (!au_paused || gps.state == GPS_FIX || gps.state == GPS_SEARCH) scePowerTick(0);    // pas de veille en roulant
         tsave += dt; tlook += dt;
         if (tlook > 20) { tlook = 0; gfx_set_look(cfg.theme, cfg.car, ui_is_night()); }

@@ -167,7 +167,7 @@ static void essai4(void) {                                     // musique, voix,
     char f[8]; fold("\xe9\xc0\xfcz", f, 8); CHECK(!strcmp(f, "EAUZ"), "accents ignores : %s", f);
     n = lib_find("POCHETTE", l, 32); CHECK(n >= 1 && strstr(tracks[l[0]].path, "flac"), "recherche par nom : %d", n); if (tracks[l[0]].ar[0]) { char u[96]; fold(tracks[l[0]].ar, u, 23); CHECK(lib_find(u, l, 32) >= 1, "recherche par artiste : %s", u); }
     int a0 = au_index, nf = lib_favs(0); appui(O); CHECK(tracks[a0].fav && lib_favs(0) == nf + 1 && existe("/PSP/GAME/PROBE/favoris.m3u"), "favori ajoute"); photo("20_favori");
-    appui(R1); attend(.2f); appui(DOWN); photo("21_disques"); appui(DOWN); appui(DOWN); appui(DOWN); appui(X); photo("22_liste"); appui(X); attend(.5f); int q; au_qpos(&q); CHECK(q == 2 && cfg.queue[0] == 'L', "la liste est en lecture (%d morceaux)", q);
+    appui(R1); attend(.2f); appui(DOWN); photo("21_disques"); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(X); photo("22_liste"); appui(X); attend(.5f); int q; au_qpos(&q); CHECK(q == 2 && cfg.queue[0] == 'L', "la liste est en lecture (%d morceaux)", q);
     appui(R1); appui(TRI); appui(RIGHT); appui(RIGHT); appui(RIGHT); appui(RIGHT); appui(RIGHT); appui(X); attend(.2f); photo("23_chercher"); appui(O); appui(L1); attend(5);
     // fondu : jamais de blanc entre deux morceaux
     int k = 0; for (int i = 0; i < ntracks; i++) if (strstr(tracks[i].path, "01 fort")) k = i; cfg.repeat = 1; au_queue_dir(-1); au_play(k, 0); attend(1); au_seek(now.ms - 7000); attend(1); min_bloc = 1e9; int g = au_gen; for (int i = 0; i < 120 && au_gen == g; i++) attend(.1f); attend(5);
@@ -204,7 +204,7 @@ static void essai5(void) {                                     // trace, zones, 
     // ecoutes et reprise
     int p0 = tracks[a].plays; attend(now.ms < 60000 ? now.ms / 2000 + 2 : 32); CHECK(tracks[a].plays == p0 + 1 && lib_top(l) >= 1, "ecoute comptee : %d", tracks[a].plays); au_seek(12000); attend(1.2f); int q = au_pos();
     lib_queue("D", b); au_play(b, 0); attend(1); int r = rep_get("D", a, &ms); CHECK(r == a && abs(ms - q) < 400, "le dossier reprendra a %d ms (quitte a %d)", ms, q); lib_save(); CHECK(existe("/PSP/GAME/PROBE/reprises.dat") && existe("/PSP/GAME/PROBE/ecoutes.dat"), "ecoutes et reprises enregistrees");
-    appui(R1); for (int i = 0; i < 4 + nlists + tracks[a].dir; i++) appui(DOWN); appui(X); attend(.2f); photo("43_reprise"); appui(X); attend(1.2f); CHECK(au_index == a && au_pos() > ms && au_pos() < ms + 4000, "dossier rouvert : piste %d a %d ms", au_index, au_pos()); attend(4.5f);
+    appui(R1); for (int i = 0; i < 5 + nlists + tracks[a].dir; i++) appui(DOWN); appui(X); attend(.2f); photo("43_reprise"); appui(X); attend(1.2f); CHECK(au_index == a && au_pos() > ms && au_pos() < ms + 4000, "dossier rouvert : piste %d a %d ms", au_index, au_pos()); attend(4.5f);
     appui(R1); appui(O); for (int i = 0; i < 20; i++) appui(UP); appui(L1);
     // cassette qui se retourne
     cfg.scene = 2; attend(.5f); appui(R1); appui(L1); lib_queue("D", b); au_play(b, 0); attend(.1f); for (int i = 0; i < 4; i++) { char n[32]; sprintf(n, "44_cassette%d", i); photo(n); attend(.19f); } attend(1); photo("45_cassette");
@@ -226,7 +226,7 @@ static void essai5(void) {                                     // trace, zones, 
 }
 static int dans(const char *p, const char *q) { static char b[8192]; FILE *f = fopen(path(p), "rb"); if (!f) return 0; int n = fread(b, 1, sizeof b - 1, f); b[n] = 0; fclose(f); return strstr(b, q) != 0; }
 static int couleurs(int y0, int y1) { int f = frames, n = 0; while (frames == f) usleep(100); char vu[256] = {0}; for (int y = y0; y < y1; y++) for (int x = 0; x < 240; x++) vu[tex[y * 256 + x]] = 1; for (int i = 0; i < 256; i++) n += vu[i]; return n; }
-int ui_etat(int *r);
+int ui_etat(int *r); int ui_eco(void);
 static void essai7(void) {                                     // visualiseurs, mix, diagnostic GPS, gros affichage
     static const char *rap = "/PSP/GAME/PROBE/diagnostic.txt"; char c[40]; attend(9); cfg.ecran = 0; cfg.autooff = 0; cfg.fondu = 0; cfg.night = 0; cfg.meteo = 0; cfg.facade = 0; cfg.gros = 0; cfg.paroles = 1; rt_stop(); cfg.going = 0; suit = 0; gkmh = 0; au_paused = 0; attend(.5f);
     int a = 0; for (int i = 0; i < ntracks; i++) if (strstr(tracks[i].path, "MUSIC/Essai MP3/01 fort")) a = i;
@@ -268,6 +268,18 @@ static void essai7(void) {                                     // visualiseurs, 
     for (int i = 0; i < 3; i++) appui(DOWN); appui(X); attend(4); photo("103_alertes"); attend(13); CHECK(ui_etat(&r) == 4 && r % 10 == 0 && !zone_ici, "alertes jouees puis fin");
     int s0 = sleeps; appui(DOWN); appui(X); attend(1); photo("104_contact"); attend(11); CHECK(sleeps == s0, "contact coupe pour du faux : pas de mise en veille");
     appui(DOWN); appui(DOWN); appui(X); attend(3); photo("105_intro"); attend(7); CHECK(ui_etat(&r) == 4 && r % 10 == 0, "lancement rejoue, retour aux reglages"); attend(.5f); photo("106_apres_intro");
+    // message d'accueil : clavier, A puis B, puis la touche >
+    for (int i = 0; i < 5 && (ui_etat(&r), r / 10 % 100 != 0); i++) appui(TRI); appui(UP); appui(X); appui(X); appui(RIGHT); appui(X); appui(UP); appui(LEFT); appui(LEFT); attend(.1f); photo("107_prenom"); appui(X); attend(.2f);
+    CHECK(!strcmp(cfg.prenom, "AB"), "prenom enregistre : %s", cfg.prenom); photo("108_prenom_ok");
+    // mode eco
+    cfg.eco = 2; attend(1.5f); photo("109_eco"); CHECK(ui_eco(), "mode eco toujours"); cfg.eco = 1; attend(1.2f); CHECK(!ui_eco(), "mode eco auto : batterie a 80 %%, pas actif"); cfg.eco = 0;
+    // notes et a suivre
+    lib_note(a, 5); lib_note(0, 4); int l2[64], nb = lib_best(l2); CHECK(nb >= 2 && l2[0] == a, "mes meilleurs : %d titres, le 5 etoiles en tete", nb); lib_save(); CHECK(existe("/PSP/GAME/PROBE/notes.dat"), "notes enregistrees");
+    int sv = (au_index + 2) % ntracks; au_suite_vide(); CHECK(au_suite(sv) == 1 && !au_suite(sv), "a suivre : ajoute une fois"); au_next(1); attend(.5f); CHECK(au_index == sv && !au_nsuite(0), "a suivre joue ensuite");
+    for (int i = 0; i < 6 && ui_etat(0) != 1; i++) appui(R1); for (int i = 0; i < 12; i++) appui(LEFT); appui(X); attend(.2f); appui(SQ); attend(.1f); photo("110_options"); appui(DOWN); appui(DOWN); appui(RIGHT); appui(RIGHT); appui(UP); appui(X); attend(.2f); photo("111_a_suivre"); CHECK(au_nsuite(0) == 1, "carre, a suivre : dans la file");
+    // lieux importes
+    { FILE *f; sceIoMkdir("ms0:/PSP/GAME/PROBE/lieux", 0777); f = fopen(path("ms0:/PSP/GAME/PROBE/lieux/pc.gpx"), "wb"); fputs("<?xml version=\"1.0\"?><gpx>\n<wpt lat=\"51.5138\" lon=\"-0.0984\"><name>Saint Paul &amp; caf\xc3\xa9</name></wpt>\n<wpt lon=\"-0.1246\" lat=\"51.5007\">\n <name><![CDATA[Big Ben]]></name></wpt></gpx>", f); fclose(f); }
+    for (int i = 0; i < 6 && ui_etat(0) != 2; i++) appui(R1); attend(.5f); appui(TRI); appui(UP); appui(UP); appui(X); attend(.2f); photo("112_lieux"); appui(X); attend(.3f); CHECK(!strcmp(cfg.dest.name, "Big Ben"), "lieu importe le plus proche : %s", cfg.dest.name); rt_stop(); cfg.going = 0;
 }
 #include "film.h"
 static void *scenario(void *a) { (depart == 7 ? essai7 : depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }

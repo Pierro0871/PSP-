@@ -11,7 +11,7 @@
 #include "ui.h"
 
 enum { S_K7, S_DISC, S_MAP, S_DASH, S_SET, NSCREEN };
-static int scr, T, toast_t, veille, volet; static float fps = 60;
+static int scr, T, toast_t, veille, volet, eco_on; static float fps = 60;
 static float roadpos;
 static char t1[96], t2[96];
 enum { NSCENE = 8 };                                            // 5 a 7 : visualiseurs plein ecran
@@ -313,6 +313,7 @@ static void topbar(void) {
     if (scePowerIsPowerOnline()) { line(x + 7, 2, x + 4, 5, 1, Y(7)); line(x + 4, 5, x + 7, 5, 1, Y(7)); line(x + 7, 5, x + 4, 8, 1, Y(7)); }
     int c = gps.state == GPS_FIX ? G(5) : gps.state == GPS_SEARCH || gps.state == GPS_INIT ? (T / 20 & 1 ? Y(5) : N(2)) : gps.state == GPS_OFF ? N(2) : R(5);
     text3(SW - 72, 3, "GPS", c);
+    if (eco_on) { rect(SW - 91, 2, 16, 7, G(2)); text3(SW - 89, 3, "ECO", G(6)); }
 }
 
 static int grand, gros_ici;                                     // gros affichage voulu ; dessine sur cette image
@@ -495,9 +496,11 @@ static void scr_find(int hit, int rep) {
 }
 
 // lignes du premier niveau : tout lire, favoris, listes M3U, puis un dossier par disque
-enum { NFIXE = 4 };                                              // tout, favoris, plus ecoutes, mix
+enum { NFIXE = 5 };                                              // tout, favoris, plus ecoutes, mix, mes meilleurs
+static void etoile(int x, int y, int c) { static const unsigned char m[5] = {0x04, 0x1f, 0x0e, 0x0e, 0x11}; for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) if (m[j] >> (4 - i) & 1) px(x + i, y + j, c); }
+static void etoiles(int x, int y, int n, int vide) { for (int i = 0; i < 5; i++) if (i < n || vide) etoile(x + i * 6, y, i < n ? Y(6) : N(2)); }
 static void cle(int src, char *b) {                             // nom de la file d'attente, voir lib_queue
-    if (src >= NFIXE && src < NFIXE + nlists) snprintf(b, 256, "L%s", lists[src - NFIXE]); else strcpy(b, src == 1 ? "F" : src == 2 ? "P" : src == 3 ? "M" : "D");
+    if (src >= NFIXE && src < NFIXE + nlists) snprintf(b, 256, "L%s", lists[src - NFIXE]); else strcpy(b, src == 1 ? "F" : src == 2 ? "P" : src == 3 ? "M" : src == 4 ? "B" : "D");
 }
 static int initiale(const char *s) {                           // premiere lettre sans accent ; '#' pour un chiffre
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
@@ -511,8 +514,9 @@ static int initiale(const char *s) {                           // premiere lettr
     return '#';
 }
 static void scr_disc(int hit, int rep) {
-    static int lvl, cur[2], top[2], src, *lst, nl, rt = -1, rms; char b[260], c[32]; const int rows = 9;
+    static int lvl, cur[2], top[2], src, *lst, nl, rt = -1, rms, opt, ocur; char b[260], c[32]; const int rows = 9;
     if (disc_find) { scr_find(hit, rep); return; }
+    int ohit = 0, orep = 0; if (opt) { ohit = hit; orep = rep; hit = rep = 0; }
     grid_bg();
     if (!ntracks) { header("DISQUES", ""); text8(20, 60, "Aucun morceau trouv\xe9", N(6)); text3(20, 74, "COPIE DES MP3, FLAC OU WAV SUR LA CARTE MEMOIRE", N(4)); return; }
     if (!lst && !(lst = malloc((ntracks + 50) * sizeof *lst))) return;
@@ -535,11 +539,11 @@ static void scr_disc(int hit, int rep) {
     if (hit & B_TRI) { disc_find = 1; return; }
     if (hit & B_X && lvl) go = cur[1];
     else if (hit & B_O && lvl) { lvl = 0; n = fix + ndirs; }
-    else if (hit & B_SQ && lvl && nl) { lib_fav(lst[cur[1]]); if (src == 1) { n = nl = lib_favs(lst); move(&cur[1], &top[1], n, rows, 0); } }
+    else if (hit & B_SQ && lvl && nl) { opt = 1; ocur = 0; }
     else if (hit & (B_X | B_SQ) && !lvl) {
         src = cur[0]; nl = 0;
         if (!src) { lib_queue("", -1); au_play(cfg.shuffle ? rand() % ntracks : 0, 0); scr = S_K7; return; }
-        if (src == 1) nl = lib_favs(lst); else if (src == 2) nl = lib_top(lst); else if (src == 3) { if (hit & B_SQ || !(nl = lib_mix(lst))) { lib_mix_new(); nl = lib_mix(lst); ui_toast("Nouveau mix", "FAVORIS, JAMAIS ECOUTES, OUBLIES"); } } else if (src < fix) nl = lib_list(src - NFIXE, lst); else { Dir *d = &dirs[src - fix]; for (nl = 0; nl < d->count; nl++) lst[nl] = d->first + nl; }
+        if (src == 1) nl = lib_favs(lst); else if (src == 2) nl = lib_top(lst); else if (src == 3) { if (hit & B_SQ || !(nl = lib_mix(lst))) { lib_mix_new(); nl = lib_mix(lst); ui_toast("Nouveau mix", "FAVORIS, JAMAIS ECOUTES, OUBLIES"); } } else if (src == 4) nl = lib_best(lst); else if (src < fix) nl = lib_list(src - NFIXE, lst); else { Dir *d = &dirs[src - fix]; for (nl = 0; nl < d->count; nl++) lst[nl] = d->first + nl; }
         rep_note(); cle(src, b);
         rt = nl && !(src == 3 && hit & B_SQ) ? rep_get(b, lst[0], &rms) : -1; int rk = 0; for (int i = 0; i < nl; i++) if (lst[i] == rt) rk = i;                 // la ou on l'avait laisse
         if (hit & B_SQ && nl) go = rk;                         // carre : lire sans ouvrir
@@ -549,9 +553,9 @@ static void scr_disc(int hit, int rep) {
         cle(src, b);
         int ms = lst[go] == rt ? rms : 0; rt = -1; lib_queue(b, lst[go]); au_play(lst[go], ms); if (ms) { mmss(c, ms); lib_name(tracks[lst[go]].path, b, 90); char r[48]; sprintf(r, "REPREND A %s", c); ui_toast(b, r); } scr = S_K7; return;
     }
-    if (lvl) { if (src == 1) strcpy(b, "Favoris"); else if (src == 2) strcpy(b, "Top 50"); else if (src == 3) strcpy(b, "Mix"); else lib_name(src < fix ? lists[src - NFIXE] : dirs[src - fix].path, b, 16); header(b, "X LIRE  CARRE FAVORI  O RETOUR"); }
+    if (lvl) { if (src == 1) strcpy(b, "Favoris"); else if (src == 2) strcpy(b, "Top 50"); else if (src == 3) strcpy(b, "Mix"); else if (src == 4) strcpy(b, "Meilleurs"); else lib_name(src < fix ? lists[src - NFIXE] : dirs[src - fix].path, b, 16); header(b, "X LIRE  CARRE OPTIONS  O RETOUR"); }
     else { sprintf(c, "TRIANGLE CHERCHER  %d TITRES", ntracks); header("DISQUES", c); }
-    if (lvl && !nl) { text8(20, 60, src == 1 ? "Pas encore de favori" : src == 2 ? "Rien pour l'instant" : "Liste vide", N(6)); text3(20, 74, src == 1 ? "SUR K7, APPUIE SUR ROND PENDANT UN MORCEAU" : src == 2 ? "UN MORCEAU COMPTE APRES 30 SECONDES D'ECOUTE" : "SES MORCEAUX NE SONT PAS SUR LA CARTE MEMOIRE", N(4)); }
+    if (lvl && !nl) { text8(20, 60, src == 1 ? "Pas encore de favori" : src == 2 ? "Rien pour l'instant" : src == 4 ? "Aucune bonne note" : "Liste vide", N(6)); text3(20, 74, src == 1 ? "SUR K7, APPUIE SUR ROND PENDANT UN MORCEAU" : src == 2 ? "UN MORCEAU COMPTE APRES 30 SECONDES D'ECOUTE" : src == 4 ? "NOTE 4 OU 5 ETOILES : CARRE SUR UN TITRE, OU L+R" : "SES MORCEAUX NE SONT PAS SUR LA CARTE MEMOIRE", N(4)); }
     for (int i = 0; i < rows && top[lvl] + i < n; i++) {
         int k = top[lvl] + i, y = 25 + i * 12, sel = k == cur[lvl];
         list_bar(y, 12, sel);
@@ -559,18 +563,36 @@ static void scr_disc(int hit, int rep) {
             int t = lst[k], on = t == au_index, fv = tracks[t].fav; if (src < fix) lib_label(t, b, 120); else lib_name(tracks[t].path, b, 120);
             if (on) for (int q = 0; q < 3; q++) { int h = 2 + band[q * 3] * 7; rect(5 + q * 4, y + 10 - h, 3, h, Y(6)); }
             else { sprintf(c, "%d", k + 1); text3(17 - w3(c), y + 4, c, sel ? N(6) : N(3)); }
-            c[0] = 0; if (t == rt && !on && rms) { char m[16]; mmss(m, rms); sprintf(c, "REPREND %s", m); } else if (src == 2) sprintf(c, "%d X", tracks[t].plays); else if (src == 3 && !fv) strcpy(c, !tracks[t].plays ? "JAMAIS ECOUTE" : abs(auj - tracks[t].vu) > OUBLI ? "OUBLIE" : ""); int wr = c[0] ? w3(c) + 6 : 0; if (wr) text3((fv ? 220 : 230) - w3(c), y + 4, c, src == 2 || src == 3 ? B(6) : Y(6));
+            c[0] = 0; { int sv[32], ns = au_nsuite(sv); for (int q = 0; q < ns; q++) if (sv[q] == t) sprintf(c, "A SUIVRE %d", q + 1); } if (c[0]) ; else if (t == rt && !on && rms) { char m[16]; mmss(m, rms); sprintf(c, "REPREND %s", m); } else if (src == 2) sprintf(c, "%d X", tracks[t].plays); else if (tracks[t].note) { int ne = tracks[t].note; etoiles((fv ? 220 : 230) - ne * 6 + 1, y + 4, ne, 0); c[0] = ' '; memset(c, ' ', ne * 3 / 2); c[ne * 3 / 2] = 0; } else if (src == 3 && !fv) strcpy(c, !tracks[t].plays ? "JAMAIS ECOUTE" : abs(auj - tracks[t].vu) > OUBLI ? "OUBLIE" : ""); int wr = c[0] ? w3(c) + 6 : 0; if (wr) text3((fv ? 220 : 230) - w3(c), y + 4, c, src == 2 || src == 3 ? B(6) : Y(6));
             text8_fit(22, y + 2, (fv ? 198 : 208) - wr, b, on ? Y(6) : sel ? N(7) : N(5), sel ? T : 0); if (fv) coeur(224, y + 3, R(6));
         } else {
             int on = k >= fix && au_index >= 0 && tracks[au_index].dir == k - fix;
-            if (!k) strcpy(b, "Tout lire"); else if (k == 1) strcpy(b, "Favoris"); else if (k == 2) strcpy(b, "Les plus \xe9" "cout\xe9s"); else if (k == 3) strcpy(b, "Mix automatique"); else lib_name(k < fix ? lists[k - NFIXE] : dirs[k - fix].path, b, 120);
-            if (k == 1) coeur(7, y + 3, R(6)); else if (k == 2) { rect(6, y + 7, 2, 3, Y(5)); rect(9, y + 3, 2, 7, Y(6)); rect(12, y + 5, 2, 5, Y(5)); } else if (k == 3) { line(5, y + 3, 14, y + 9, 1, G(6)); line(5, y + 9, 14, y + 3, 1, G(6)); rect(13, y + 2, 2, 3, G(6)); rect(13, y + 8, 2, 3, G(6)); } else if (k && k < fix) { for (int q = 0; q < 4; q++) rect(6, y + 2 + q * 2, 9 - (q == 3) * 4, 1, B(6)); }
+            if (!k) strcpy(b, "Tout lire"); else if (k == 1) strcpy(b, "Favoris"); else if (k == 2) strcpy(b, "Les plus \xe9" "cout\xe9s"); else if (k == 3) strcpy(b, "Mix automatique"); else if (k == 4) strcpy(b, "Mes meilleurs"); else lib_name(k < fix ? lists[k - NFIXE] : dirs[k - fix].path, b, 120);
+            if (k == 1) coeur(7, y + 3, R(6)); else if (k == 4) etoile(7, y + 3, Y(6)); else if (k == 2) { rect(6, y + 7, 2, 3, Y(5)); rect(9, y + 3, 2, 7, Y(6)); rect(12, y + 5, 2, 5, Y(5)); } else if (k == 3) { line(5, y + 3, 14, y + 9, 1, G(6)); line(5, y + 9, 14, y + 3, 1, G(6)); rect(13, y + 2, 2, 3, G(6)); rect(13, y + 8, 2, 3, G(6)); } else if (k && k < fix) { for (int q = 0; q < 4; q++) rect(6, y + 2 + q * 2, 9 - (q == 3) * 4, 1, B(6)); }
             else spr_tint(&spr_ic_cd, 5, y, on ? Y(6) : k ? N(6) : B(6), k ? B(4) : A(5), T / 12 & 1 && on, 1);
             text8_fit(22, y + 2, 180, b, on ? Y(6) : sel ? N(7) : N(5), sel ? T : 0);
-            if (k == 1 || k == 2 || k >= fix) { sprintf(c, "%d", k == 1 ? lib_favs(0) : k == 2 ? lib_top(0) : dirs[k - fix].count); text3(SW - 10 - w3(c), y + 4, c, sel ? N(6) : N(3)); } else if (k == 3) { if (sel) text3(SW - 10 - w3("CARRE : NOUVEAU"), y + 4, "CARRE : NOUVEAU", N(6)); } else if (k) text3(SW - 10 - w3("LISTE"), y + 4, "LISTE", N(3));
+            if (k == 1 || k == 2 || k == 4 || k >= fix) { sprintf(c, "%d", k == 1 ? lib_favs(0) : k == 2 ? lib_top(0) : k == 4 ? lib_best(0) : dirs[k - fix].count); text3(SW - 10 - w3(c), y + 4, c, sel ? N(6) : N(3)); } else if (k == 3) { if (sel) text3(SW - 10 - w3("CARRE : NOUVEAU"), y + 4, "CARRE : NOUVEAU", N(6)); } else if (k) text3(SW - 10 - w3("LISTE"), y + 4, "LISTE", N(3));
         }
     }
     scrollbar(25, 108, n, rows, top[lvl]);
+    if (opt && lvl && nl) {                                     // options du titre : favori, a suivre, note
+        int t = lst[cur[1]]; if (orep & B_UP) ocur = (ocur + 2) % 3; if (orep & B_DOWN) ocur = (ocur + 1) % 3;
+        if (ocur == 2 && orep & (B_LEFT | B_RIGHT)) lib_note(t, tracks[t].note + (orep & B_RIGHT ? 1 : -1));
+        if (ohit & B_X) {
+            if (ocur == 0) { lib_fav(t); if (src == 1) { opt = 0; nl = lib_favs(lst); move(&cur[1], &top[1], nl, rows, 0); return; } }
+            else if (ocur == 1) { int r = au_suite(t); lib_label(t, b, 60); ui_toast(b, r ? (sprintf(c, "A SUIVRE : %d", r), c) : "DEJA DANS A SUIVRE"); opt = 0; }
+            else lib_note(t, tracks[t].note == 5 ? 0 : tracks[t].note + 1);
+        }
+        if (ohit & (B_O | B_SQ)) { opt = 0; if (src == 4) { nl = lib_best(lst); move(&cur[1], &top[1], nl, rows, 0); } }
+        if (opt) {
+            dither(0, 11, SW, SH - 11, K); panel(40, 36, 160, 66, N(1)); lib_label(t, b, 60); rect(42, 38, 156, 12, A(3)); text8_fit(46, 40, 148, b, N(7), T);
+            static const char *ol[3] = {"Favori", "\xc0 suivre", "Note"};
+            for (int i = 0; i < 3; i++) { int yy = 52 + i * 12; if (i == ocur) rect(42, yy, 156, 11, B(3)); text8(46, yy + 2, ol[i], i == ocur ? N(7) : N(5));
+                if (i == 0) { if (tracks[t].fav) coeur(184, yy + 3, R(6)); else text3(194 - w3("NON"), yy + 3, "NON", Y(5)); }
+                else if (i == 1) text3(194 - w3("X"), yy + 3, "X", Y(5)); else etoiles(165, yy + 3, tracks[t].note, 1); }
+            text3(46, 92, ocur == 2 ? "< > NOTER    O FERMER" : "X CHOISIR    O FERMER", N(4));
+        }
+    }
     if (lettre_t > 0 && !lvl) { lettre_t--; char l[2] = {lettre, 0}; panel(SW - 52, 52, 40, 40, N(1)); text_big(SW - 44, 60, l, 3, Y(6)); }
 }
 
@@ -706,12 +728,41 @@ static void save_fav(void) {
     if (b[0]) snprintf(cfg.fav[i].name, 28, "%s", b); else sprintf(cfg.fav[i].name, "Lieu %d", i + 1);
     cfg.nfav++; ui_toast(cfg.fav[i].name, "AJOUTE AUX FAVORIS"); cfg_save(); menu = 0;
 }
+// ---------- lieux importes : fichiers GPX du PC poses dans PSP/GAME/PROBE/lieux ----------
+#define MAXLIEU 200
+static Place *lieux; static int nlieux; static float lieud[MAXLIEU];
+static const char *attr(const char *p, const char *fin, const char *nom) { char k[8]; snprintf(k, sizeof k, "%s=", nom); for (const char *q = p; q < fin; q++) if (!strncmp(q, k, strlen(k)) && (q[-1] == ' ' || q[-1] == '\t' || q[-1] == '\n')) return q + strlen(k) + 1; return 0; }
+static void lieux_lis(void) {
+    if (!lieux && !(lieux = malloc(MAXLIEU * sizeof *lieux))) return; nlieux = 0;
+    char p[400]; SceIoDirent e; snprintf(p, sizeof p, "%s/lieux", app_dir); SceUID d = sceIoDopen(p); if (d < 0) return;
+    memset(&e, 0, sizeof e);
+    while (sceIoDread(d, &e) > 0 && nlieux < MAXLIEU) {
+        int l = strlen(e.d_name); if (l < 5 || strcasecmp(e.d_name + l - 4, ".gpx")) continue;
+        char f[600]; int len; snprintf(f, sizeof f, "%s/lieux/%s", app_dir, e.d_name); char *b = slurp(f, &len); if (!b) continue;
+        for (char *w = strstr(b, "<wpt"); w && nlieux < MAXLIEU; w = strstr(w + 4, "<wpt")) {
+            char *fin = strstr(w, "</wpt>"), *ft = strchr(w, '>'); if (!fin || !ft) break;
+            const char *la = attr(w, ft, "lat"), *lo = attr(w, ft, "lon"); if (!la || !lo) continue;
+            Place *q = &lieux[nlieux]; ll_to_world(atof(la), atof(lo), &q->x, &q->y); q->name[0] = 0;
+            char *n = strstr(w, "<name>"); if (n && n < fin) { n += 6; char *z = strstr(n, "</name>"), t[96]; if (z && z < fin) { int m = z - n < 95 ? z - n : 95; memcpy(t, n, m); t[m] = 0;
+                char *c = strstr(t, "<![CDATA["); if (c) { memmove(t, c + 9, strlen(c + 9) + 1); if ((c = strstr(t, "]]>"))) *c = 0; }
+                for (char *a = strstr(t, "&amp;"); a; a = strstr(a + 1, "&amp;")) memmove(a + 1, a + 5, strlen(a + 5) + 1);
+                for (char *a = strstr(t, "&apos;"); a; a = strstr(a + 1, "&apos;")) { *a = '\''; memmove(a + 1, a + 6, strlen(a + 6) + 1); }
+                to_latin1(t, q->name, sizeof q->name); } }
+            if (!q->name[0]) sprintf(q->name, "Lieu %d", nlieux + 1);
+            nlieux++;
+        }
+        free(b);
+    }
+    sceIoDclose(d);
+    for (int i = 0; i < nlieux; i++) lieud[i] = car_ok ? dist_m(car_x, car_y, lieux[i].x, lieux[i].y) : 0;
+    if (car_ok) for (int i = 1; i < nlieux; i++) { Place t = lieux[i]; float dd = lieud[i]; int j = i; while (j > 0 && lieud[j - 1] > dd) { lieux[j] = lieux[j - 1]; lieud[j] = lieud[j - 1]; j--; } lieux[j] = t; lieud[j] = dd; }   // les plus proches d'abord
+}
 static void scr_menu(int hit, int rep) {
     char b[48];
     if (menu == 1) {
-        static const char *it[12] = {"Chercher une adresse", "Derniers trajets", "Mes favoris", "Stations-service", "Parkings", "Garages", "\xc9tapes du trajet", "Enregistrer ce lieu", "Trajet", "Arr\xeater le guidage", "Vue 2D / Mode 7", "Voir tout le trajet"}, *rm[3] = {"RAPIDE", "COURT", "SANS AUTOROUTE"};
-        popup_list("MENU GPS", 12, rep); scrollbar_at(204, 37, 83, 12, 7, mtop);
-        for (int i = 0; i < 12; i++) popup_row(i, it[i], i == 8 ? rm[cfg.route] : "");
+        static const char *it[13] = {"Chercher une adresse", "Derniers trajets", "Mes favoris", "Stations-service", "Parkings", "Garages", "\xc9tapes du trajet", "Enregistrer ce lieu", "Trajet", "Arr\xeater le guidage", "Vue 2D / Mode 7", "Lieux import\xe9s", "Voir tout le trajet"}, *rm[3] = {"RAPIDE", "COURT", "SANS AUTOROUTE"};
+        popup_list("MENU GPS", 13, rep); scrollbar_at(204, 37, 83, 13, 7, mtop);
+        for (int i = 0; i < 13; i++) popup_row(i, it[i], i == 8 ? rm[cfg.route] : "");
         if (hit & B_X) switch (mcur) {
             case 0: menu = 0; if (map_ok) search_on = 1; else ui_toast("Aucune carte", "VOIR LE GUIDE : TOOLS/MAKE_MAP.PY"); break;
             case 1: menu = 4; mcur = mtop = 0; break;
@@ -722,7 +773,8 @@ static void scr_menu(int hit, int rep) {
             case 8: cfg.route = (cfg.route + 1) % 3; if (cfg.going && rt_state != RT_NONE) leg(); break;      // recalcule tout de suite
             case 9: guide_end(); menu = 0; break;
             case 10: cfg.mode7 ^= 1; menu = 0; break;
-            case 11: menu = 0; vue_trajet(); break;
+            case 11: lieux_lis(); menu = 7; mcur = mtop = 0; break;
+            case 12: menu = 0; vue_trajet(); break;
         } else if (hit & (B_O | B_TRI)) menu = 0;
     } else if (menu == 5) {
         popup_list("DEJA EN ROUTE", 2, rep); popup_row(0, "Ajouter une \xe9tape", ""); popup_row(1, "Remplacer le trajet", "");
@@ -741,6 +793,12 @@ static void scr_menu(int hit, int rep) {
         if (!nfuel) text8(36, 60, "Rien sur cette carte", N(5));
         for (int i = 0; i < nfuel; i++) { fdist(b, fueld[i]); popup_row(i, map_names + map_search[fuel[i]].name + 1, b); }
         if (hit & B_X && nfuel) { Search *s = &map_search[fuel[mcur]]; go_to(s->x, s->y, map_names + s->name + 1); }
+        else if (hit & B_O) { menu = 1; mcur = mtop = 0; }
+    } else if (menu == 7) {
+        popup_list("LIEUX IMPORTES", nlieux, rep);
+        if (!nlieux) { text8(36, 52, "Aucun lieu", N(5)); text3(36, 66, "SUR PC : EXPORTE TES LIEUX EN GPX", N(4)); text3(36, 74, "PUIS COPIE LE FICHIER DANS", N(4)); text3(36, 82, "PSP/GAME/PROBE/LIEUX/", Y(6)); }
+        for (int i = 0; i < nlieux; i++) { b[0] = 0; if (car_ok) fdist(b, lieud[i]); popup_row(i, lieux[i].name, b); }
+        if (hit & B_X && nlieux) go_to(lieux[mcur].x, lieux[mcur].y, lieux[mcur].name);
         else if (hit & B_O) { menu = 1; mcur = mtop = 0; }
     } else if (menu == 4) {
         popup_list("DERNIERS TRAJETS", cfg.nrec, rep);
@@ -1127,19 +1185,37 @@ static void scr_diag(int hit) {
     panel(4, 99, 232, 33, p == DG_OK ? G(1) : p == DG_ERREUR || p == DG_ABSENT ? R(1) : N(1)); text3(9, 103, diag_avis(0), N(7)); text3(9, 111, diag_avis(1), Y(6)); text3(9, 123, "RAPPORT : DIAGNOSTIC.TXT, DANS LE DOSSIER DE L'APPLI", N(5));
 }
 static void demo_go(int k); static int rub_tab;
-enum { O_CAR, O_PAINT, O_THEME, O_NIGHT, O_SCENE, O_METEO, O_FACADE, O_SCAN, O_EQ, O_FADER, O_FONDU, O_LOUD, O_SHUF, O_REP, O_LRC, O_GROS, O_ECRAN, O_AUTO, O_OFF, O_GPS, O_DIAG, O_MAP, O_VIEW, O_ALERT, O_ZONE, O_PAUSE, O_TRACE, O_BEEP, O_CONSO, O_TANK, O_ODO, O_HELP, O_DTOUR, O_DTRAJ, O_DVOIX, O_DALERT, O_DCONTACT, O_DVEILLE, O_DINTRO, NOPT };
+static int scr_prenom(int hit, int rep) {                       // 0 : termine
+    static Kb k = {"", 0, 0, 0, 0, 0, 1}; static int ouvert;
+    if (!ouvert) { ouvert = 1; snprintf(k.q, sizeof k.q, "%s", cfg.prenom); k.focus = 0; k.kx = k.ky = 0; }
+    k.n = 1; if (!kb_input(&k, hit, rep)) { ouvert = 0; return 0; }          // rond : sans changer
+    if (k.focus) { snprintf(cfg.prenom, sizeof cfg.prenom, "%s", k.q); cfg_save(); ouvert = 0; ui_toast(cfg.prenom[0] ? "Message d'accueil" : "Sans message", cfg.prenom[0] ? cfg.prenom : "PLUS DE PRENOM AU DEMARRAGE"); return 0; }
+    kb_draw(&k, "TON PRENOM", "", ""); header("TON PRENOM", "CARRE EFFACER  TRIANGLE VALIDER"); text3(94, 30, "AFFICHE AU DEMARRAGE :", N(5)); text3(94, 40, "BONJOUR, BONSOIR SELON L'HEURE", N(4));
+    text3(94, 56, "> : VALIDER", Y(6)); text3(94, 64, "CARRE : EFFACER", N(5)); text3(94, 72, "O : ANNULER", N(5)); return 1;
+}
+static void accueil(void) {
+    ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d); char a[48], p[24]; int h = d.hour;
+    snprintf(p, sizeof p, "%s", cfg.prenom); for (int i = 1; p[i]; i++) if (p[i] >= 'A' && p[i] <= 'Z' && p[i - 1] != ' ' && p[i - 1] != '-') p[i] += 32;   // PIERRICK : Pierrick
+    snprintf(a, sizeof a, "%s%s%s", h >= 5 && h < 18 ? "Bonjour" : h >= 18 && h < 23 ? "Bonsoir" : "Bonne nuit", p[0] ? " " : "", p);
+    ui_toast(a, h >= 23 || h < 5 ? "PRUDENCE SUR LA ROUTE" : "BONNE ROUTE EN PROBE");
+}
+int ui_eco(void) {
+    int bat = scePowerIsBatteryExist() ? scePowerGetBatteryLifePercent() : 100;
+    eco_on = cfg.eco == 2 || (cfg.eco == 1 && !scePowerIsPowerOnline() && bat >= 0 && bat < (eco_on ? 33 : 30)); return eco_on;
+}
+enum { O_CAR, O_PAINT, O_THEME, O_NIGHT, O_SCENE, O_METEO, O_FACADE, O_SCAN, O_EQ, O_FADER, O_FONDU, O_LOUD, O_SHUF, O_REP, O_LRC, O_GROS, O_ECRAN, O_AUTO, O_OFF, O_GPS, O_DIAG, O_MAP, O_VIEW, O_ALERT, O_ZONE, O_PAUSE, O_TRACE, O_BEEP, O_CONSO, O_TANK, O_ODO, O_HELP, O_DTOUR, O_DTRAJ, O_DVOIX, O_DALERT, O_DCONTACT, O_DVEILLE, O_DINTRO, O_PRENOM, O_ECO, NOPT };
 static void scr_set(int hit, int rep, float dt_) {
     static int cur, top, help, sure, sub;
     static const char *lab[NOPT] = {"Couleur Probe", "Peinture perso", "Cadrans", "\xc9" "clairage", "D\xe9" "cor K7", "Ambiance", "Fa\xe7" "ade", "Lignes CRT", "Son", "\xc9galiseur", "Fondu", "Volume route", "Lecture al\xe9" "atoire", "R\xe9p\xe9tition", "Paroles", "Gros affichage", "\xc9" "cran de veille", "D\xe9marrage auto", "Arr\xeat contact coup\xe9",
-        "Source GPS", "Diagnostic GPS", "Carte", "Vue carte", "Alerte vitesse", "Zones de danger", "Rappel de pause", "Trace du trajet", "Guidage sonore", "Consommation", "R\xe9servoir", "Compteur \xe0 z\xe9ro", "Aide", "Visite guid\xe9" "e", "Trajet simul\xe9", "\xc9" "couter la voix", "Alertes", "Contact coup\xe9", "\xc9" "cran de veille", "Revoir le lancement"};
+        "Source GPS", "Diagnostic GPS", "Carte", "Vue carte", "Alerte vitesse", "Zones de danger", "Rappel de pause", "Trace du trajet", "Guidage sonore", "Consommation", "R\xe9servoir", "Compteur \xe0 z\xe9ro", "Aide", "Visite guid\xe9" "e", "Trajet simul\xe9", "\xc9" "couter la voix", "Alertes", "Contact coup\xe9", "\xc9" "cran de veille", "Revoir le lancement", "Message d'accueil", "Mode \xe9" "co"};
     static const char *th[4] = {"VERT", "AMBRE", "ROUGE", "BLEU"}, *ca[7] = {"ROUGE", "BLANC", "NOIR", "BLEU", "VERT", "ARGENT", "PERSO"}, *me[5] = {"STUDIO", "REFLETS", "PLUIE", "NEIGE", "BROUILLARD"}, *pa[3] = {"NON", "BANDEAU", "PLEIN ECRAN"}, *ec[4] = {"NON", "2 MIN", "5 MIN", "10 MIN"}, *fa[3] = {"FORD", "ALU", "NEON"}, *gu[3] = {"MUET", "BIPS", "VOIX"},
-        *const *ni = nuits, *sc[NSCENE] = {"ARRIERE", "PROFIL", "CASSETTE", "PLATEAU", "INTERIEUR", "OSCILLOSCOPE", "PLASMA", "BARRES"}, *gr[3] = {"NON", "EN ROULANT", "TOUJOURS"}, *oo[2] = {"NON", "OUI"}, *rp[3] = {"NON", "TOUT", "1 TITRE"}, *gp[3] = {"COUPE", "PSP-290", "DEMO"};
+        *const *ni = nuits, *sc[NSCENE] = {"ARRIERE", "PROFIL", "CASSETTE", "PLATEAU", "INTERIEUR", "OSCILLOSCOPE", "PLASMA", "BARRES"}, *gr[3] = {"NON", "EN ROULANT", "TOUJOURS"}, *oo[2] = {"NON", "OUI"}, *rp[3] = {"NON", "TOUT", "1 TITRE"}, *gp[3] = {"COUPE", "PSP-290", "DEMO"}, *ec2[3] = {"NON", "BATTERIE < 30%", "TOUJOURS"};
     if (diag_on) { scr_diag(hit); return; }
     if (help) { scr_help(); if (hit & (B_O | B_X)) help = 0; return; }
-    if (sub) { if (!(sub == 1 ? scr_eq(hit, rep) : scr_paint(hit, rep))) sub = 0; return; }
+    if (sub) { if (!(sub == 1 ? scr_eq(hit, rep) : sub == 3 ? scr_prenom(hit, rep) : scr_paint(hit, rep))) sub = 0; return; }
     // rubriques : triangle suivante, carre precedente ; chaque rubrique garde sa ligne
-    static const signed char rub[5][10] = {{O_CAR, O_PAINT, O_NIGHT, O_THEME, O_SCENE, O_METEO, O_FACADE, O_SCAN, -1}, {O_EQ, O_FADER, O_FONDU, O_LOUD, O_SHUF, O_REP, O_LRC, -1},
-        {O_GPS, O_DIAG, O_MAP, O_VIEW, O_BEEP, O_ALERT, O_ZONE, O_TRACE, -1}, {O_GROS, O_PAUSE, O_ECRAN, O_AUTO, O_OFF, O_CONSO, O_TANK, O_ODO, O_HELP, -1},
+    static const signed char rub[5][12] = {{O_CAR, O_PAINT, O_NIGHT, O_THEME, O_SCENE, O_METEO, O_FACADE, O_SCAN, O_PRENOM, -1}, {O_EQ, O_FADER, O_FONDU, O_LOUD, O_SHUF, O_REP, O_LRC, -1},
+        {O_GPS, O_DIAG, O_MAP, O_VIEW, O_BEEP, O_ALERT, O_ZONE, O_TRACE, -1}, {O_GROS, O_ECO, O_PAUSE, O_ECRAN, O_AUTO, O_OFF, O_CONSO, O_TANK, O_ODO, O_HELP, -1},
         {O_DTOUR, O_DTRAJ, O_DVOIX, O_DALERT, O_DCONTACT, O_DVEILLE, O_DINTRO, -1}};
     static const char *rnom[5] = {"VOITURE", "SON", "GPS", "ROUTE", "DEMO"}; static int rc[5], rt[5]; int tab = rub_tab;
     if (hit & (B_TRI | B_SQ)) { rc[tab] = cur; rt[tab] = top; rub_tab = tab = (tab + (hit & B_TRI ? 1 : 4)) % 5; cur = rc[tab]; top = rt[tab]; sure = 0; }
@@ -1180,6 +1256,8 @@ static void scr_set(int hit, int rep, float dt_) {
         case O_BEEP: { int g = ((cfg.beep ? 1 + cfg.voix : 0) + d + 3) % 3; cfg.beep = g > 0; cfg.voix = g == 2; if (g == 2) dire(V_200, V_DROITE, 1); else au_beep(1); break; }
         case O_ODO: if (hit & B_X) { if (sure > 0) { cfg.odo = 0; cfg.odom = 0; sure = 0; } else sure = 200; } break;
         case O_HELP: if (hit & B_X) help = 1; break;
+        case O_PRENOM: if (hit & B_X) sub = 3; break;
+        case O_ECO: cfg.eco = (cfg.eco + d + 3) % 3; break;
         case O_DTOUR: case O_DTRAJ: case O_DVOIX: case O_DALERT: case O_DCONTACT: case O_DVEILLE: case O_DINTRO: if (hit & B_X) { cfg_save(); demo_go(id - O_DTOUR + 1); } break;
     }
     phare += isnight ? dt_ * 1.1f : -dt_ * 1.1f; phare = phare < 0 ? 0 : phare > 1 ? 1 : phare;
@@ -1188,7 +1266,7 @@ static void scr_set(int hit, int rep, float dt_) {
     if (sure) strcpy(odo, "X : CONFIRMER"); else sprintf(odo, "%d KM", (int)cfg.odo);
     sprintf(con, "%d.%d L/100", cfg.conso / 10, cfg.conso % 10); sprintf(tan, "%d L", cfg.tank);
     const char *v[NOPT] = {ca[cfg.car], ">", th[cfg.theme & 3], ni[cfg.night], sc[cfg.scene], me[cfg.meteo], fa[cfg.facade], oo[cfg.scan], eq_names[cfg.eq], ">", fon, oo[cfg.loud], oo[cfg.shuffle], rp[cfg.repeat], pa[cfg.paroles], gr[cfg.gros], ec[cfg.ecran], oo[cfg.autoplay], oo[cfg.autooff], gp[cfg.gps], ">",
-        cfg.map[0] ? cfg.map : "AUCUNE", cfg.mode7 ? "MODE 7" : "2D", oo[cfg.alert], oo[cfg.zones], oo[cfg.pause], oo[cfg.trace], gu[cfg.beep ? 1 + cfg.voix : 0], con, tan, odo, ">", "X", "X", "X", "X", "X", "X", "X"};
+        cfg.map[0] ? cfg.map : "AUCUNE", cfg.mode7 ? "MODE 7" : "2D", oo[cfg.alert], oo[cfg.zones], oo[cfg.pause], oo[cfg.trace], gu[cfg.beep ? 1 + cfg.voix : 0], con, tan, odo, ">", "X", "X", "X", "X", "X", "X", "X", cfg.prenom[0] ? cfg.prenom : "AUCUN", ec2[cfg.eco % 3]};
     grid_bg(); header("", "");
     for (int i = 0, x = 3; i < 5; i++) { int w = w8(rnom[i]) + 6; if (i == tab) { rect(x, 12, w, 11, A(3)); hline(x, x + w - 1, 12, A(5)); } text8(x + 3, 13, rnom[i], i == tab ? N(7) : N(4)); x += w + 3; }
     { int x = SW - 11; short t[6] = {x, 20, x + 7, 20, x + 3, 14}; poly(t, 3, B(6)); }
@@ -1233,8 +1311,8 @@ static void power_box(void) {
 // ---------- menu rapide : L et R ensemble, par-dessus n'importe quel ecran ----------
 static int rapide, rcur;
 static void menu_rapide(int hit, int rep) {
-    enum { Q_SON, Q_VOIX, Q_GROS, Q_NUIT, Q_DECOR, Q_ALEA, Q_VEILLE, NQ };
-    static const char *lab[NQ] = {"Son", "Guidage sonore", "Gros affichage", "\xc9" "clairage", "D\xe9" "cor K7", "Lecture al\xe9" "atoire", "\xc9" "cran de nuit"},
+    enum { Q_SON, Q_VOIX, Q_GROS, Q_NUIT, Q_DECOR, Q_ALEA, Q_NOTE, Q_VEILLE, NQ };
+    static const char *lab[NQ] = {"Son", "Guidage sonore", "Gros affichage", "\xc9" "clairage", "D\xe9" "cor K7", "Lecture al\xe9" "atoire", "Note du morceau", "\xc9" "cran de nuit"},
         *gu[3] = {"MUET", "BIPS", "VOIX"}, *gr[3] = {"NON", "EN ROULANT", "TOUJOURS"}, *sc[NSCENE] = {"ARRIERE", "PROFIL", "CASSETTE", "PLATEAU", "INTERIEUR", "OSCILLO", "PLASMA", "BARRES"};
     if (rep & B_UP) rcur = (rcur + NQ - 1) % NQ;
     if (rep & B_DOWN) rcur = (rcur + 1) % NQ;
@@ -1246,16 +1324,17 @@ static void menu_rapide(int hit, int rep) {
         case Q_NUIT: cfg.night = (cfg.night + d + 5) % 5; isnight = ui_is_night(); gfx_set_look(cfg.theme, cfg.car, isnight); break;
         case Q_DECOR: cfg.scene = (cfg.scene + d + NSCENE) % NSCENE; break;
         case Q_ALEA: cfg.shuffle ^= 1; au_reshuffle(); break;
+        case Q_NOTE: if (au_index >= 0) lib_note(au_index, hit & B_X && tracks[au_index].note == 5 ? 0 : tracks[au_index].note + d); break;
         case Q_VEILLE: if (hit & B_X) { rapide = 0; veille = 1; cfg_save(); return; } break;
     }
     if (hit & (B_O | B_TRI)) { rapide = 0; cfg_save(); return; }
-    const char *v[NQ] = {eq_names[cfg.eq], gu[cfg.beep ? 1 + cfg.voix : 0], gr[cfg.gros], nuits[cfg.night], sc[cfg.scene], cfg.shuffle ? "OUI" : "NON", "X"};
+    const char *v[NQ] = {eq_names[cfg.eq], gu[cfg.beep ? 1 + cfg.voix : 0], gr[cfg.gros], nuits[cfg.night], sc[cfg.scene], cfg.shuffle ? "OUI" : "NON", au_index < 0 ? "-" : "", "X"};
     dither(0, 11, SW, SH - 11, K); panel(36, 18, 168, 112, N(1)); rect(38, 20, 164, 12, A(3)); text8s(42, 22, "MENU RAPIDE", N(7), K);
     for (int i = 0; i < NQ; i++) {
-        int y = 34 + i * 12, on = i == rcur; if (on) rect(38, y, 164, 11, B(3));
-        text8(42, y + 2, lab[i], on ? N(7) : N(5)); text3(198 - w3(v[i]), y + 3, v[i], on ? Y(7) : Y(5));
+        int y = 33 + i * 11, on = i == rcur; if (on) rect(38, y, 164, 11, B(3));
+        text8(42, y + 2, lab[i], on ? N(7) : N(5)); text3(198 - w3(v[i]), y + 3, v[i], on ? Y(7) : Y(5)); if (i == Q_NOTE && au_index >= 0) etoiles(170, y + 3, tracks[au_index].note, 1);
     }
-    text3(42, 120, "< > CHANGER    O FERMER", N(4));
+    text3(42, 122, "< > CHANGER    O FERMER", N(4));
 }
 // ---------- transition : l'ancien ecran glisse, le nouveau arrive ----------
 static unsigned char *glisse_old; static int glisse_t, glisse_dir;
@@ -1347,6 +1426,7 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     if (veille && hit & ~B_START) { veille = 0; hit = rep = held = 0; }
     else if (hit & B_SEL && scr != S_K7) { veille = 1; hit = rep = held = 0; }
     if (demo_tick(hit)) return; if (demo) hit = rep = held = lx = ly = 0;
+    { static int dit; if (!dit && T > 20) { dit = 1; if (cfg.prenom[0]) accueil(); } }
     T++; gfx_t = T; spectrum(); cover_tick(); fps += (1 / (dt > .001f ? dt : .001f) - fps) * .05f;
     static int lum; if (T % 64 == 1) { int n = ui_is_night(); if (n != isnight || moment != lum) { isnight = n; lum = moment; gfx_set_look(cfg.theme, cfg.car, isnight); } }   // feux et couleurs changent ensemble
     static int lr_avant = -1, lr_t;  if (lr_t > 0) lr_t--;

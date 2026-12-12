@@ -22,13 +22,15 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 |---|---|
 | Partout | L / R : changer d'écran (l'écran glisse). L et R ensemble : menu rapide (son, guidage, gros affichage, éclairage, décor, aléatoire, écran de nuit). START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
 | K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant, intérieur, oscilloscope, plasma, barres) |
-| DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Gauche / droite : lettre précédente ou suivante dans la liste des disques. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou mettre le titre en favori une fois le disque ouvert |
+| DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Gauche / droite : lettre précédente ou suivante dans la liste des disques. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou, une fois le disque ouvert, options du titre (favori, à suivre, note sur 5) |
 | CARTE | Gauche / droite : morceau précédent ou suivant (mini-lecteur en bas à gauche). Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
 | BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein, puis journal des trajets, où X montre la trace sur la carte |
 | RÉGLAGES | Triangle / carré : rubrique suivante ou précédente (VOITURE, SON, GPS, ROUTE, DÉMO). Haut / bas, gauche / droite : changer |
 
 ## Musique
 
+- **Notes** : de 0 à 5 étoiles, avec carré sur un titre dans DISQUES, ou « Note du morceau » dans le menu rapide (L + R). « Mes meilleurs » dans DISQUES rassemble les 4 et 5 étoiles. Les notes sont gardées dans `notes.dat`.
+- **À suivre** : carré sur un titre, puis « À suivre » : il passe juste après le morceau en cours, sans changer la liste. Jusqu'à 32 titres.
 - **Favoris** : rond sur K7. Ils se retrouvent en haut de DISQUES et dans `favoris.m3u`.
 - **Listes de lecture** : pose un fichier `.m3u` ou `.m3u8` fait sur PC n'importe où sur la carte. Les morceaux sont retrouvés par leur nom si les chemins du PC ne correspondent pas.
 - **Les plus écoutés** : dans DISQUES, tes 50 titres préférés. Un morceau compte après 30 secondes d'écoute.
@@ -45,6 +47,7 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 - **Zones de danger** : une alerte à l'entrée d'une zone large (600 m de large au moins, 2 km hors agglomération, 4 km sur autoroute). La position exacte des radars n'est ni affichée ni enregistrée dans la carte, car les avertisseurs de radars sont interdits en France. Il faut refaire la carte avec la nouvelle version de l'outil. À couper dans RÉGLAGES.
 - **Diagnostic** : RÉGLAGES → Diagnostic GPS. L'appli relance le PSP-290, montre à quelle étape ça bloque, et écrit `PSP/GAME/PROBE/diagnostic.txt`. Ta position n'y figure pas.
 - **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, stations-service, parkings, garages, et « Voir tout le trajet » (X sur la carte revient sur la voiture).
+- **Lieux importés** : exporte tes lieux en GPX sur PC (la plupart des logiciels de cartes et de randonnée le font) et copie le fichier dans `PSP/GAME/PROBE/lieux/`. Menu GPS → Lieux importés, les plus proches en premier. Jusqu'à 200 lieux.
 - **Étapes** : choisis un lieu pendant un trajet, l'appli propose de l'ajouter en étape. Quatre au maximum, à retirer avec carré dans « Étapes du trajet ».
 - **Trajet** : RAPIDE, COURT ou SANS AUTOROUTE. Ce dernier évite les autoroutes autant que possible, sans les interdire.
 - **Interdictions de tourner** : respectées quand elles figurent dans OpenStreetMap. Une carte faite avec l'ancienne version de l'outil ne les contient pas, ni les parkings et garages : refais-la.
@@ -59,6 +62,7 @@ RÉGLAGES → rubrique DÉMO, pour tout essayer à l'arrêt. Une touche arrête 
 
 ## Ambiance
 
+- **Message d'accueil** : RÉGLAGES → VOITURE → Message d'accueil. Écris ton prénom : « Bonjour », « Bonsoir » ou « Bonne nuit » selon l'heure, au démarrage.
 - **Peinture perso** : trois curseurs (teinte, saturation, luminosité) pour retrouver la couleur de ta carrosserie.
 - **Façade** : FORD, ALU ou NEON. **Ambiance** : STUDIO, REFLETS, PLUIE, NEIGE ou BROUILLARD.
 - **Lumière** : avec Éclairage sur AUTO, le décor suit l'heure (aube, plein jour, couchant, nuit), et les phares escamotables se lèvent à la tombée de la nuit.
@@ -77,6 +81,7 @@ RÉGLAGES → rubrique DÉMO, pour tout essayer à l'arrêt. Une touche arrête 
 - **Rappel de pause** : la voix propose une pause après deux heures de conduite, puis toutes les demi-heures. Quinze minutes d'arrêt remettent le compteur à zéro.
 - **Trajet repris** : si tu coupes le contact en route, le guidage et la musique reprennent au démarrage suivant. Le menu GPS garde tes six dernières destinations.
 - **Contact coupé** : quand le chargeur ne donne plus de courant, la musique se met en pause et la PSP s'endort au bout de 30 secondes. Une touche annule. Réglable dans RÉGLAGES → Arrêt contact coupé.
+- **Mode éco** : RÉGLAGES → ROUTE. BATTERIE < 30 % (sans chargeur) ou TOUJOURS : processeur ralenti, 30 images par seconde, sans lignes CRT. « ECO » s'affiche en haut.
 - **Volume route** : remonte les passages faibles, couverts par le bruit du moteur. À activer dans RÉGLAGES.
 - **Carburant** : l'autonomie est une **estimation**, calculée avec les kilomètres du GPS, ta consommation moyenne et la taille du réservoir (à régler, 9 L/100 et 58 L au départ). Garde un œil sur la vraie jauge.
 

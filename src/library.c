@@ -160,9 +160,23 @@ static void eco_load(void) {
     snprintf(p, sizeof p, "%s/reprises.dat", app_dir); b = (int *)slurp(p, &len);
     if (b && len >= 4 && b[0] == REP_MAGIC) { nrep = (len - 4) / sizeof *rep; if (nrep > MAXREP) nrep = MAXREP; memcpy(rep, b + 1, nrep * sizeof *rep); for (int i = 0; i < nrep; i++) if (rep[i].ms < 0) rep[i].ms = 0; } free(b);
 }
+// ---------- notes sur 5 ----------
+#define NOTE_MAGIC 0x3145544e
+static int note_neuf;
+void lib_note(int t, int n) { if (t < 0 || t >= ntracks) return; tracks[t].note = n < 0 ? 0 : n > 5 ? 5 : n; note_neuf = 1; }
+int lib_best(int *out) {
+    int n = 0; for (int s = 5; s >= 4; s--) { int a = n; for (int i = 0; i < ntracks; i++) if (tracks[i].note == s) { int k = n++; if (out) { while (k > a && tracks[out[k - 1]].plays < tracks[i].plays) { out[k] = out[k - 1]; k--; } out[k] = i; } } }
+    return n;
+}
+static void note_load(void) {
+    char p[300]; int len; snprintf(p, sizeof p, "%s/notes.dat", app_dir); int *b = (int *)slurp(p, &len);
+    if (b && len >= 4 && b[0] == NOTE_MAGIC) for (int i = 1; i + 2 <= len / 4; i += 2) { int t = by_path(b[i]); if (t >= 0 && b[i + 1] >= 0 && b[i + 1] <= 5) tracks[t].note = b[i + 1]; }
+    free(b);
+}
 void lib_save(void) {
     int *b = malloc((ntracks * 3 + 1) * 4 + sizeof rep + 4), n = 1; if (!b) return;
     if (eco_neuf) { b[0] = ECO2_MAGIC; for (int i = 0; i < ntracks; i++) if (tracks[i].plays) { b[n++] = tracks[i].h; b[n++] = tracks[i].plays; b[n++] = tracks[i].vu; } if (file_put("ecoutes.dat", b, n * 4)) eco_neuf = 0; }
+    if (note_neuf) { int *c = malloc((ntracks * 2 + 1) * 4), k = 1; if (c) { c[0] = NOTE_MAGIC; for (int i = 0; i < ntracks; i++) if (tracks[i].note) { c[k++] = tracks[i].h; c[k++] = tracks[i].note; } if (file_put("notes.dat", c, k * 4)) note_neuf = 0; free(c); } }
     if (rep_neuf) { b[0] = REP_MAGIC; memcpy(b + 1, rep, nrep * sizeof *rep); if (file_put("reprises.dat", b, 4 + nrep * sizeof *rep)) rep_neuf = 0; }
     free(b);
 }
@@ -236,7 +250,7 @@ int lib_find(const char *q, int *out, int max) {
 // file d'attente, memorisee pour le prochain demarrage : "" tout, "D" dossier, "F" favoris, "P" les plus ecoutes, "M" mix, "L..." liste
 void lib_queue(const char *q, int t) {
     int *l = malloc((ntracks + 50) * sizeof *l), n = 0; if (q != cfg.queue) rep_note(); if (q != cfg.queue) snprintf(cfg.queue, sizeof cfg.queue, "%s", q);
-    if (l && q[0] == 'F') n = lib_favs(l); else if (l && q[0] == 'P') n = lib_top(l); else if (l && q[0] == 'M') n = lib_mix(l); else if (l && q[0] == 'L') n = m3u(q + 1, l, ntracks);
+    if (l && q[0] == 'F') n = lib_favs(l); else if (l && q[0] == 'P') n = lib_top(l); else if (l && q[0] == 'M') n = lib_mix(l); else if (l && q[0] == 'B') n = lib_best(l); else if (l && q[0] == 'L') n = m3u(q + 1, l, ntracks);
     if (n) au_queue_list(l, n); else if (q[0] == 'D' && t >= 0) au_queue_dir(tracks[t].dir); else { au_queue_dir(-1); if (q[0]) cfg.queue[0] = 0; }
     free(l);
 }
@@ -247,6 +261,6 @@ void lib_scan(void) {
     for (int i = 0; i < ntracks; i++) { unsigned int k = tracks[i].h & 16383; while (slot[k]) k = (k + 1) & 16383; slot[k] = i + 1; }
     char p[300]; int *l = malloc((ntracks + 1) * sizeof *l); snprintf(p, sizeof p, "%s/favoris.m3u", app_dir);
     if (l) { int n = m3u(p, l, ntracks); for (int i = 0; i < n; i++) tracks[l[i]].fav = 1; free(l); }
-    idx_load(); eco_load();
+    idx_load(); eco_load(); note_load();
     SceUID t = sceKernelCreateThread("titres", indexer, 0x48, 0x8000, PSP_THREAD_ATTR_USER, 0); if (t >= 0) sceKernelStartThread(t, 0, 0);
 }
