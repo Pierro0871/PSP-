@@ -435,12 +435,12 @@ static void guide_tick(void) {                                 // bips, arrivee 
     if (!(said & 1) && dist < far && dist > 60) { said |= 1; au_beep(k); }
     if (!(said & 2) && dist < 45) { said |= 3; au_beep(k); }
 }
-static void guide_mini(int y) {                                // prochaine manoeuvre, hors de l'ecran carte
+static void guide_mini(int x0, int y, int w) {                                // prochaine manoeuvre, hors de l'ecran carte
     float dist; char b[40]; if (rt_state != RT_OK) return;
     int i = rt_next(&dist); if (i < 0 || dist > (car_kmh > 75 ? 900 : 400)) return;
-    const Maneuver *m = &rt_mv[i]; panel(38, y, 164, 18, N(1)); rect(40, y + 2, 15, 14, dist < 120 && T / 10 & 1 ? A(5) : A(3));
-    spr_tint(mv_icon(m->type), 42, y + 3, N(7), N(4), m->left, 1);
-    fdist(b, dist); text8(59, y + 5, b, Y(6)); int x = 63 + w8(b); snprintf(b, (200 - x) / 4 + 1, "%s", mv_text(m)); text3(x, y + 7, b, N(7));
+    const Maneuver *m = &rt_mv[i]; panel(x0, y, w, 18, N(1)); rect(x0 + 2, y + 2, 15, 14, dist < 120 && T / 10 & 1 ? A(5) : A(3));
+    spr_tint(mv_icon(m->type), x0 + 4, y + 3, N(7), N(4), m->left, 1);
+    fdist(b, dist); text8(x0 + 21, y + 5, b, Y(6)); int x = x0 + 25 + w8(b), n = (x0 + w - 2 - x) / 4 + 1; snprintf(b, n < 1 ? 1 : n > 39 ? 39 : n, "%s", mv_text(m)); text3(x, y + 7, b, N(7));
 }
 
 static void guidance(int hit) {
@@ -533,7 +533,7 @@ static void dial(int cx, int cy, int r, int max, int step, int lab, int div, flo
     poly(q, 3, lit ? R(5) : R(2)); line(cx, cy, q[0], q[1], 2, lit ? Y(4) : R(2)); circle(cx, cy, 6, N(2)); circle(cx, cy, 4, N(1));
 }
 static void scr_dash(int hit, float dt) {
-    static int cs, page, sure; static float chrono; char b[40], val[6][16];
+    static int cs, page, sure; static float chrono; char b[40], val[6][32];
     static const char *labs[2][6] = {{"TRAJET", "V. MAX", "ALTITUDE", "COMPTEUR", "0-100", "RECORD"}, {"MOYENNE", "ROULAGE", "DEPUIS PLEIN", "AUTONOMIE", "RESTE", "CONSO"}}, *dn[8] = {"N", "NE", "E", "SE", "S", "SO", "O", "NO"};
     if (hit & B_LEFT) au_next(-1);
     if (hit & B_RIGHT) au_next(1);
@@ -633,7 +633,7 @@ static void scr_set(int hit, int rep) {
         case O_HELP: if (hit & B_X) help = 1; break;
     }
     if (d && cur <= O_NIGHT) isnight = ui_is_night(), gfx_set_look(cfg.theme, cfg.car, ui_is_night());
-    char odo[16], con[16], tan[16], b[48]; if (sure > 0) sure--;
+    char odo[16], con[24], tan[16], b[48]; if (sure > 0) sure--;
     if (sure) strcpy(odo, "X : CONFIRMER"); else sprintf(odo, "%d KM", (int)cfg.odo);
     sprintf(con, "%d.%d L/100", cfg.conso / 10, cfg.conso % 10); sprintf(tan, "%d L", cfg.tank);
     const char *v[NOPT] = {ca[cfg.car % 6], th[cfg.theme & 3], ni[cfg.night], sc[cfg.scene % 3], oo[cfg.scan], eq_names[cfg.eq], oo[cfg.loud], oo[cfg.shuffle], rp[cfg.repeat], oo[cfg.autoplay], oo[cfg.autooff], gp[cfg.gps],
@@ -658,7 +658,7 @@ static void scr_veille(void) {                                  // conduite de n
     char b[16]; ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
     rect(0, 0, SW, SH, K); sprintf(b, "%02d:%02d", d.hour, d.minute); seg7(75, 46, 18, 34, 3, b, L_DIM, 0);
     if (car_kmh >= 3) { sprintf(b, "%d KM/H", (int)(car_kmh + .5f)); text8((SW - w8(b)) / 2, 92, b, limit && car_kmh > limit + 3 ? R(5) : L_DIM); }
-    guide_mini(14);
+    guide_mini(38, 14, 164);
 }
 // contact coupe : la prise allume-cigare ne donne plus rien, on previent puis on dort
 static float off_s; static int was_on = -1, resume_play, avale;
@@ -702,7 +702,7 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
         case S_DASH: scr_dash(hit, dt); break;
         default: scr_set(hit, rep);
     }
-    topbar(); if (scr != S_MAP) guide_mini(12);
+    topbar(); if (scr == S_DASH) guide_mini(128, 14, 108); else if (scr != S_MAP) guide_mini(38, 12, 164);
     toast(); power_box();
     if (volet > 0) { int h = volet-- * 8 / 14; for (int y = 0; y < SH; y += 8) rect(0, y + 8 - h, SW, h, K); }   // suite du lancement
 }

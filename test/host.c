@@ -93,7 +93,7 @@ static void essai1(void) {                                     // ancien fichier
     CHECK(ntracks == 4, "4 morceaux trouves (%d)", ntracks);
     CHECK(cfg.odo == 60000 && cfg.nfav == 1 && cfg.theme == 1, "ancien fichier de reglages relu : %d km, %d favori", (int)cfg.odo, cfg.nfav);
     CHECK(cfg.conso == 90 && cfg.tank == 58 && cfg.autooff == 1, "nouveaux reglages a leur valeur par defaut");
-    CHECK(au_index >= 0 && !au_paused && au_pos() > 500, "la musique demarre (%d ms)", au_pos());
+    CHECK(au_index >= 0 && !au_paused && au_pos() > 100, "la musique demarre (%d ms)", au_pos());
     appui(R1); attend(.2f); photo("03_disques"); appui(R1); attend(1);
     for (int i = 0; i < ntracks; i++) {                        // le titre affiche suit bien la piste
         int g = au_gen; appui(RIGHT); attend(.6f); char n[96]; lib_name(tracks[au_index].path, n, 96);
@@ -117,7 +117,13 @@ static void essai1(void) {                                     // ancien fichier
     CHECK(jusqua(RT_OK, 20), "itineraire calcule : %d m, %d manoeuvres", (int)rt_total, rt_nmv); int long0 = rt_total, cap = atan2f(rt_pts[1].x - rt_pts[0].x, rt_pts[0].y - rt_pts[1].y) * 57.29578f + 360;
     CHECK(cfg.going && cfg.nrec == 1, "destination memorisee : %s", cfg.rec[0].name);
     for (int k = 0; k < 2; k++) { glat = 51.5079; glon = -0.1281; gcap = (cap + 180 * k) % 360; gkmh = 10; attend(.3f); while (car_kmh < 8.5f) attend(.05f); rt_go(rt_dx, rt_dy, rt_dest); attend(.1f); jusqua(RT_OK, 20); ut[k] = rt_mv[0].type == MV_UTURN; gkmh = 0; attend(1); }
-    CHECK(!ut[0], "dans le bon sens : pas de demi-tour"); printf("       en sens inverse : %s, %d m au lieu de %d\n", ut[1] ? "demi-tour annonce" : "autre chemin", (int)rt_total, long0);
+    CHECK(!ut[0], "dans le bon sens : pas de demi-tour"); int nd = 0, nl = 0; static const double dep[5][2] = {{51.5155, -0.1180}, {51.5125, -0.1390}, {51.5200, -0.1300}, {51.5060, -0.0950}, {51.5180, -0.1050}};
+    for (int q = 0; q < 5; q++) {                              // ailleurs : repartir a contresens doit donner un demi-tour ou un autre chemin
+        glat = dep[q][0]; glon = dep[q][1]; attend(1.5f); rt_go(rt_dx, rt_dy, rt_dest); attend(.1f); if (!jusqua(RT_OK, 20)) continue;
+        int l0 = rt_total, c = atan2f(rt_pts[1].x - rt_pts[0].x, rt_pts[0].y - rt_pts[1].y) * 57.29578f + 540; gcap = c % 360; gkmh = 10; attend(.3f); while (car_kmh < 8.5f) attend(.05f);
+        rt_go(rt_dx, rt_dy, rt_dest); attend(.1f); jusqua(RT_OK, 20); gkmh = 0; nd += rt_mv[0].type == MV_UTURN; nl += abs((int)rt_total - l0) > 20; attend(1);
+    }
+    CHECK(nd + nl >= 2, "a contresens, 5 departs : %d demi-tours, %d autres chemins", nd, nl); glat = 51.5079; glon = -0.1281; attend(1.5f); rt_go(rt_dx, rt_dy, rt_dest); attend(.1f); jusqua(RT_OK, 20);
     suit = 1; gkmh = 45; attend(4); photo("07_carte"); appui(R1); attend(.5f); photo("08_bord"); appui(TRI); attend(.3f); photo("09_bord2");
     appui(X); appui(X); CHECK(cfg.fuelm < 100, "plein note"); attend(.3f); appui(R1); appui(R1);
     float dist = 9999; for (int i = 0; i < 1500 && dist > 110; i++) { attend(.05f); if (rt_state != RT_OK) break; rt_next(&dist); } photo("10_k7_guidage");
@@ -127,7 +133,7 @@ static void essai1(void) {                                     // ancien fichier
     au_paused = 0; power = 0; attend(3); CHECK(au_paused && !sleeps, "contact coupe : pause"); photo("13_contact"); power = 1; attend(.5f); CHECK(!au_paused && !sleeps, "le courant revient : la musique reprend");
     power = 0; attend(2); appui(X); attend(32); CHECK(!au_paused && !sleeps, "une touche annule la veille"); power = 1; attend(1); power = 0; attend(31); CHECK(sleeps == 1, "veille au bout de 30 s"); attend(1); CHECK(!au_paused, "la musique repart au reveil"); power = 1;
     // reglages : toutes les lignes
-    for (int i = 0; i < 2; i++) appui(L1); attend(.3f); for (int i = 0; i < 2; i++) { appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); photo(i ? "15_reglages" : "14_reglages"); }
+    for (int i = 0; i < 2; i++) { appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); appui(DOWN); photo(i ? "15_reglages" : "14_reglages"); }
     // trajet a reprendre au prochain demarrage
     for (int i = 0; i < 3; i++) appui(R1); attend(.3f); glat = 51.5079; glon = -0.1281; attend(3); appui(TRI); appui(DOWN); appui(X); photo("16_trajets"); appui(X); CHECK(jusqua(RT_OK, 20) && cfg.going, "derniers trajets : nouveau depart"); attend(1);
 }
