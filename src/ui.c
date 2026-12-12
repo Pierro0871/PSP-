@@ -35,7 +35,7 @@ static void mmss(char *o, int ms) {
     if (s >= 3600) sprintf(o, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60); else sprintf(o, "%d:%02d", s / 60, s % 60);
 }
 static void fdist(char *o, float m) {
-    if (m < 1000) sprintf(o, "%d M", m > 300 ? (int)(m / 50 + .5f) * 50 : (int)(m / 10 + .5f) * 10);
+    if (m < 975) sprintf(o, "%d M", m > 300 ? (int)(m / 50 + .5f) * 50 : (int)(m / 10 + .5f) * 10);
     else if (m < 20000) sprintf(o, "%d.%d KM", (int)(m / 1000), (int)(m / 100) % 10);
     else sprintf(o, "%d KM", (int)(m / 1000));
 }
@@ -154,13 +154,13 @@ static void scene_profil(void) {                               // les roues tour
     }
     pluie(hor, 92); clip_reset();
 }
-static void scene_plateau(void) {                              // salon de l'auto : 25 vues pour un demi-tour, l'autre moitie en miroir
+static void scene_plateau(void) {                              // salon de l'auto, 25 vues dessinees pour un demi-tour
     static const Sprite *f[25] = {&spr_tour_00,&spr_tour_01,&spr_tour_02,&spr_tour_03,&spr_tour_04,&spr_tour_05,&spr_tour_06,&spr_tour_07,&spr_tour_08,&spr_tour_09,&spr_tour_10,&spr_tour_11,&spr_tour_12,&spr_tour_13,&spr_tour_14,&spr_tour_15,&spr_tour_16,&spr_tour_17,&spr_tour_18,&spr_tour_19,&spr_tour_20,&spr_tour_21,&spr_tour_22,&spr_tour_23,&spr_tour_24};
-    int k = T / 9 % 48, flip = k > 24, cx = 120, cy = 63; float a = T / 9.0f * .1309f; studio(50, 92); clip_set(0, 11, SW, 92);
+    const int cx = 120, cy = 63; float v = 11.5f + 8.5f * sinf(T * .0105f), a = v * .1309f; int k = v + .5f;      // va-et-vient entre les deux trois-quarts, jamais de face ni de dos studio(50, 92); clip_set(0, 11, SW, 92);
     for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j + 4, K); }
     for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j, isnight ? N(1) : N(4)); if (w > 8) hline(cx - w + 6, cx + w - 6, cy + j, isnight ? N(2) : N(6)); }
     for (int i = 0; i < 24; i++) { float q = a + i * .2618f; px(cx + cosf(q) * 81, cy + sinf(q) * 17, isnight ? Y(5) : N(1)); if (!(i % 6)) line(cx + cosf(q) * 70, cy + sinf(q) * 14.5f, cx + cosf(q) * 78, cy + sinf(q) * 16.4f, 1, isnight ? Y(6) : A(5)); }   // reperes qui tournent avec la voiture
-    spr_feux(f[flip ? 48 - k : k], cx - f[0]->w / 2, cy - 45, flip, isnight && (k < 11 || k > 37), 0); pluie(50, 92); clip_reset();
+    spr_feux(f[k], cx - f[0]->w / 2, cy - 45, 0, isnight && k < 11, 0); pluie(50, 92); clip_reset();
 }
 static void spr_plie(const Sprite *s, int cx, int y, float k) { // sprite qui tourne autour de son axe vertical
     int w = s->w * k; for (int i = 0; i < w; i++) { int u = i * s->w / w; for (int j = 0; j < s->h; j++) { int c = s->px[j * s->w + u]; if (c) px(cx - w / 2 + i, y + j, c); } }
