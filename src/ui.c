@@ -687,16 +687,20 @@ static void ombre(const Sprite *s, int x, int y, float r) {    // voiture dans l
     for (int j = 0; j < s->h; j++) for (int i = 0; i < s->w; i++) {
         int c = s->px[j * s->w + i]; if (!c) continue;
         int top = !j || !s->px[(j - 1) * s->w + i], dx = i - PHARE_AV1X, dy = (j - PHARE_AV1Y) * 2; float d = sqrtf(dx * dx + dy * dy);
-        px(x + i, y + j, r > 0 && (d < r - 10 || (d < r && (i + j) & 1)) ? c : top ? N(3) : N(0));
+        px(x + i, y + j, r > 0 && (d < r - 10 || (d < r && (i + j) & 1)) ? c : top ? N(4) : N(1));
     }
 }
 static void acte_radio(int t) {
-    int dy = t >= B_IN && t < B_IN + 6 ? (t & 1 ? 2 : -1) : 0, on = t > B_IN + 8, u = 10 + dy; char b[12];
-    rect(0, 0, SW, SH, K); for (int i = 0; i < 9; i++) hline(0, SW - 1, 60 + i * i, N(0));
+    int dy = t >= B_IN && t < B_IN + 6 ? (t & 1 ? 2 : -1) : 0, on = t > B_IN + 8, u = 14 + dy; char b[12];
+    rect(0, 0, SW, SH, N(0)); for (int y = 0; y < SH; y += 2) for (int x = y / 2 & 1; x < SW; x += 4) px(x, y, K);      // planche de bord grainee
+    rect(8, u - 6, 224, 74, K); hline(8, 231, u + 68, N(1)); if (on) glow(120, u + 20, 118, N(1), 9);
     // la cassette monte vers la fente
-    int cy = 142 - (int)(ease(t, B_SLIDE, B_IN) * 154); clip_set(0, u + 47, SW, SH); rect(68, cy + 4, 112, 70, N(0)); spr(&spr_cassette, 64, cy); clip_reset();
+    int cy = 142 - (int)(ease(t, B_SLIDE, B_IN) * 143); clip_set(0, u + 59, SW, SH); rect(68, cy + 4, 112, 70, K); spr(&spr_cassette, 64, cy); text3(75, cy + 9, "LA PROBE", K); text3(75, cy + 14, "FACE A", A(4));
+    for (int s = 0; s < 2; s++) { int x = s ? 144 : 95, y = cy + 36; circle(x, y, 5, N(1)); for (int i = 0; i < 6; i++) { float a = t * .05f + i * 1.0472f; line(x + cosf(a) * 6, y + sinf(a) * 6, x + cosf(a) * 3.2f, y + sinf(a) * 3.2f, 2, N(6)); } }
+    clip_reset();
     // facade
-    panel(14, u, 212, 48, N(1)); hline(16, 223, u + 2, N(3)); panel(52, u + 41, 136, 7, N(0)); rect(58, u + 44, 124, 3, K);
+    panel(14, u, 212, 60, N(1)); hline(16, 223, u + 2, N(3)); panel(52, u + 52, 136, 8, N(0)); rect(58, u + 55, 124, 4, K);
+    for (int i = 0; i < 6; i++) { int x = 54 + i * 22 + (i > 2), p = on && i == (t - B_IN) / 9 % 6; panel(x, u + 41, 20, 9, p ? A(4) : N(2)); char c[2] = {'1' + i, 0}; text3(x + 9, u + 43, c, p ? N(7) : N(5)); }
     for (int s = 0; s < 2; s++) { int x = s ? 206 : 34; circle(x, u + 23, 13, K); circle(x, u + 23, 12, N(3)); circle(x, u + 23, 9, N(2)); circle(x - 1, u + 22, 8, N(4)); float a = on ? -2.2f + ease(t, B_IN + 8, B_IN + 40) * 2.6f : -2.2f; line(x + sinf(a) * 3, u + 23 - cosf(a) * 3, x + sinf(a) * 8, u + 23 - cosf(a) * 8, 2, on ? A(6) : N(6)); }
     rect(54, u + 7, 132, 31, K); rect(55, u + 8, 130, 29, on ? L_BG : N(0));
     if (on) {
@@ -704,7 +708,7 @@ static void acte_radio(int t) {
         text3(62, u + 28, "TAPE", t / 10 & 1 ? L_ON : L_DIM); text3(84, u + 28, "STEREO", L_DIM);
         for (int i = 0; i < 9; i++) { int h = 3 + (int)(ease(t, B_IN + 8, B_IN + 30) * 18 * fabsf(sinf(t * .23f + i * 1.9f) * cosf(t * .11f + i))); for (int y = 0; y < h; y += 2) hline(142 + i * 4, 144 + i * 4, u + 33 - y, y > 14 ? L_HOT : L_ON); }
     } else text3(102, u + 20, "NO TAPE", N(1));
-    for (int i = 0; i < 2; i++) px(20 + i * 200, u + 42, on ? R(6) : R(1));
+    for (int i = 0; i < 2; i++) rect(26 + i * 186, u + 47, 3, 2, on ? R(6) : R(1));
 }
 static void phares(int x, int y, int r, int force) {           // faisceaux vers l'avant gauche + halos
     static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
@@ -737,7 +741,7 @@ static void acte_soleil(int t) {
         text_big(x, y, c, 5, -1);
     }
     int s = t - (B_SUN + 70);
-    if (s > 0) { char b[9]; int n = s / 4; if (n > 7) n = 7; snprintf(b, n + 1, "2.0 16V"); text8s(92, 52, b, Y(7), K); }
+    if (s > 0) { char b[9]; int n = s / 4; if (n > 7) n = 7; snprintf(b, n + 1, "2.0 16V"); int w = ease(s, 0, 12) * 34; rect(120 - w - 1, 57, w * 2 + 2, 13, K); rect(120 - w, 58, w * 2, 11, A(4)); hline(120 - w, 119 + w, 58, A(6)); if (w > 30) text8s(92, 60, b, N(7), K); }
     if (s > 8 && s < 38) { int x = 22 + (s - 8) * 7, y = 13 + s / 5, r = 3 + (t & 3); hline(x - r, x + r, y, N(7)); for (int q = -r; q <= r; q++) px(x, y + q, N(7)); rect(x - 1, y - 1, 3, 3, N(7)); }
     // voiture : au ralenti, puis elle passe devant la camera
     int rev = t > B_GO - 18 && t < B_GO + 6 ? t & 1 : 0;
@@ -746,7 +750,7 @@ static void acte_soleil(int t) {
         float sc = 1 + go * 1.3f; int cx = 120 - go * 330, by = CARY + 64 + go * 34;
         for (int i = 0; i < 9; i++) { unsigned int q = i * 2654435761u; q ^= q >> 13; int y = 78 + (q >> 8) % 54, x = (int)(q % 240) + (t - B_GO) * 9 % 240; hline(x % 240, x % 240 + 10 + go * 50, y, i & 1 ? N(6) : A(6)); }
         for (int i = 0; i < 7; i++) { int a = t - B_GO - i * 3; if (a > 0 && a < 22) circle(176 + i * 4 - a, 120 - a / 2, 2 + a / 4, a < 9 ? N(5) : a < 16 ? N(3) : N(2)); }   // fumee des pneus
-        spr_scaled(&spr_av_3, cx, by, sc);
+        spr_scaled(&spr_av_3, cx, by, sc); glow(cx + (PHARE_AV0X - 72) * sc, by + (PHARE_AV0Y - 64) * sc, 15 * sc, Y(6), 7); glow(cx + (PHARE_AV1X - 72) * sc, by + (PHARE_AV1Y - 64) * sc, 15 * sc, Y(6), 7);
     }
     if (k < 10) { if (k < 3) rect(0, 0, SW, SH, N(7)); else { dither(k & 1, 0, SW, SH, N(7)); if (k < 6) dither(1 - (k & 1), 0, SW, SH, Y(7)); } }                                  // flash
 }

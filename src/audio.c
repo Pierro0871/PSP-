@@ -335,7 +335,6 @@ static void sfx_mix(short *o) {
     static const float root[4] = {174.61f, 196.0f, 220.0f, 220.0f}; static const float arp[4] = {1, 1.2599f, 1.4983f, 2};
     for (int k = 1; k < 6; k++) {
         int t0 = sfx_t[k]; if (!t0) continue;
-        if (t0 == 1) memset(ph, 0, sizeof ph);
         for (int i = 0; i < BLOCK; i++) {
             float t = (t0 + i) / 44100.0f, l = 0, r = 0; nz = nz * 1664525 + 1013904223; float w = (int)nz / 2147483648.0f;
             if (k == 1) { if (t > .85f) { sfx_t[k] = 0; break; } lp += (w - lp) * .12f; l = r = lp * 5200 * (t < .1f ? t * 10 : 1); }             // la cassette glisse
