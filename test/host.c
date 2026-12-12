@@ -36,8 +36,9 @@ unsigned int sceKernelGetSystemTimeLow(void) { return us; }
 int sceCtrlPeekBufferPositive(SceCtrlData *p, int n) { p->Buttons = btn; p->Lx = stickx; p->Ly = sticky; return 1; }
 int scePowerIsPowerOnline(void) { return power; } int scePowerRequestSuspend(void) { sleeps++; if (cbs[1]) cbs[1](0, PSP_POWER_CB_RESUME_COMPLETE, 0); return 0; }
 static int heure = 14; int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d) { int s = us / 1000000; d->year = 2026; d->month = 6; d->day = 15; d->hour = (heure + s / 3600) % 24; d->minute = s / 60 % 60; d->second = s % 60; d->microsecond = 0; return 0; }
-static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc; static volatile int vides;   // blocs muets
+static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc; static volatile int vides, raz;   // blocs muets ; remise a zero faite par le fil audio lui-meme, sinon elle se perd
 int sceAudioOutputPannedBlocking(int c, int l, int r, void *b) {
+    if (raz) { pow_sum = 0; pow_n = 0; peak_out = 0; vides = 0; raz = 0; }
     short *s = b; double bl = 0; for (int i = 0; i < 2048; i++) { bl += (double)s[i] * s[i]; pow_sum += (double)s[i] * s[i]; if (abs(s[i]) > peak_out) peak_out = abs(s[i]); } pow_n += 2048; bl = sqrt(bl / 2048); if (bl < min_bloc) min_bloc = bl; if (bl < 1) vides++;
     played += 1024; while (played * 1000000 / 44100 > us) usleep(300); if (played * 1000000 / 44100 + 200000 < us) played = us * 44100 / 1000000; return 0;
 }
@@ -75,7 +76,7 @@ static void attend(float s) { int f = frames + s * 60; while (frames < f) usleep
 static void appui(int b) { btn = b; attend(.07f); btn = 0; attend(.12f); }
 static void photo(const char *n) { snprintf(want, sizeof want, "%s", n); saved = 0; while (!saved) usleep(200); want[0] = 0; }
 static int jusqua(int state, float s) { for (; s > 0 && rt_state != state; s -= .1f) attend(.1f); return rt_state == state; }
-static double niveau(float s) { pow_sum = 0; pow_n = 0; peak_out = 0; vides = 0; attend(s); return sqrt(pow_sum / (pow_n + 1)); }
+static double niveau(float s) { raz = 1; while (raz) attend(.01f); attend(s); return sqrt(pow_sum / (pow_n + 1)); }
 #define UP PSP_CTRL_UP
 #define DOWN PSP_CTRL_DOWN
 #define LEFT PSP_CTRL_LEFT

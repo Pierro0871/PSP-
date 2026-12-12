@@ -11,7 +11,7 @@ Une appli homebrew pour PSP (pensée pour la PSP Street E1000) qui fait lecteur 
 1. La PSP doit avoir un custom firmware : sans lui, aucune appli homebrew ne se lance.
 2. Dans l'onglet [Actions](../../actions) du dépôt, ouvre la dernière compilation réussie et télécharge `PROBE-carte-memoire` (il faut être connecté à GitHub).
 3. Décompresse, puis copie le dossier `PSP` à la racine de la carte mémoire.
-4. Mets ta musique dans `MUSIC` ou `PSP/MUSIC`. Un dossier = un disque.
+4. Mets ta musique où tu veux sur la carte mémoire : l'appli la cherche partout. Un dossier = un disque. Seuls les dossiers des jeux et du système (`PSP/GAME`, `PSP/SAVEDATA`, `ISO`…) sont ignorés, pour ne pas lire leurs bruitages.
 5. Sur la PSP : Jeu → Memory Stick → PROBE.
 
 Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) sont affichés. L'appli reprend là où tu t'étais arrêté.
@@ -21,15 +21,38 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 | Écran | Touches |
 |---|---|
 | Partout | L / R : changer d'écran. START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
-| K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : égaliseur. Carré : aléatoire. Triangle : répétition. SELECT : décor |
-| DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour |
+| K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant) |
+| DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou mettre le titre en favori une fois le disque ouvert |
 | CARTE | Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
-| BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein |
-| RÉGLAGES | Haut / bas, gauche / droite : changer. Couleur de la voiture, couleur des cadrans (vert, ambre, rouge, bleu), jour / nuit, décor, son, GPS, carte |
+| BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein, puis journal des trajets |
+| RÉGLAGES | Haut / bas, gauche / droite : changer. Voiture, cadrans, jour / nuit, décor, façade, son, GPS, carte |
+
+## Musique
+
+- **Favoris** : rond sur K7. Ils se retrouvent en haut de DISQUES et dans `favoris.m3u`.
+- **Listes de lecture** : pose un fichier `.m3u` ou `.m3u8` fait sur PC n'importe où sur la carte. Les morceaux sont retrouvés par leur nom si les chemins du PC ne correspondent pas.
+- **Fondu** : de 0 à 6 secondes entre deux morceaux (4 au départ).
+- **Égaliseur** : RÉGLAGES → Égaliseur, cinq curseurs de -12 à +12. Ton réglage devient le son PERSO.
+
+## GPS
+
+- **Voix** : « Dans deux cents mètres, tournez à droite ». RÉGLAGES → Guidage sonore : VOIX, BIPS ou MUET. La musique baisse pendant les phrases.
+- **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, stations-service, parkings, garages.
+- **Étapes** : choisis un lieu pendant un trajet, l'appli propose de l'ajouter en étape. Quatre au maximum, à retirer avec carré dans « Étapes du trajet ».
+- **Trajet** : RAPIDE, COURT ou SANS AUTOROUTE. Ce dernier évite les autoroutes autant que possible, sans les interdire.
+- **Interdictions de tourner** : respectées quand elles figurent dans OpenStreetMap. Une carte faite avec l'ancienne version de l'outil ne les contient pas, ni les parkings et garages : refais-la.
+
+## Ambiance
+
+- **Peinture perso** : trois curseurs (teinte, saturation, luminosité) pour retrouver la couleur de ta carrosserie.
+- **Façade** : FORD, ALU ou NEON. **Ambiance** : STUDIO, REFLETS ou PLUIE, avec essuie-glace.
+- **Clignotants et feux stop** : ils s'allument avant une manœuvre et au freinage, d'après le GPS.
+- **Plateau tournant** : dans les décors, et automatiquement sur K7 après 30 secondes à l'arrêt ou en pause.
 
 ## Pensé pour la route
 
-- **Guidage partout** : la prochaine manœuvre s'affiche sur tous les écrans. Le bip descend pour la gauche et monte pour la droite.
+- **Guidage partout** : la prochaine manœuvre s'affiche sur tous les écrans. En mode BIPS, le son descend pour la gauche et monte pour la droite.
+- **Journal** : les cent derniers trajets faits avec le GPS (date, distance, durée, moyenne, vitesse maxi). `PSP/GAME/PROBE/journal.csv` s'ouvre dans un tableur.
 - **Trajet repris** : si tu coupes le contact en route, le guidage et la musique reprennent au démarrage suivant. Le menu GPS garde tes six dernières destinations.
 - **Contact coupé** : quand le chargeur ne donne plus de courant, la musique se met en pause et la PSP s'endort au bout de 30 secondes. Une touche annule. Réglable dans RÉGLAGES → Arrêt contact coupé.
 - **Volume route** : remonte les passages faibles, couverts par le bruit du moteur. À activer dans RÉGLAGES.
@@ -61,7 +84,7 @@ Sans module, RÉGLAGES → Source GPS → DEMO simule une voiture qui roule sur 
 
 ## Limites connues
 
-- Le calcul d'itinéraire respecte les sens uniques, mais **pas les interdictions de tourner**. Les panneaux ont toujours raison.
+- L'itinéraire dépend d'OpenStreetMap : il peut manquer un sens unique ou une interdiction. Les panneaux ont toujours raison.
 - Les limitations de vitesse viennent d'OpenStreetMap et peuvent manquer ou être fausses.
 - Pas de trafic en direct : tout est hors ligne.
 
@@ -75,6 +98,7 @@ Avec [pspdev](https://github.com/pspdev/pspdev) : `make`. Les graphismes se rég
 
 - Cartes : © les contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL.
 - Décodeurs [dr_libs](https://github.com/mackron/dr_libs) et [stb_image](https://github.com/nothings/stb), police font8x8 : domaine public.
+- Voix : synthèse [Piper](https://github.com/rhasspy/piper), modèle français entraîné sur le corpus [SIWIS](https://datashare.ed.ac.uk/handle/10283/2353), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Pour mettre ta propre voix : `tools/voix.py`.
 
 Projet personnel, sans lien avec Ford ni Sony.
 
@@ -82,4 +106,4 @@ Projet personnel, sans lien avec Ford ni Sony.
 
 Tous les dessins de la Probe sont des PNG transparents dans le dossier `art/` : ouvre-les dans Photoshop, modifie-les au crayon
 (outil 1 pixel) en gardant leur taille, puis lance `python tools/gen_assets.py`. `av_0` à `av_3` : 3/4 avant (phares fermés, à mi-course,
-levés, allumés) ; `ar_0` : 3/4 arrière ; `cote_*` / `coten_*` : profil jour / nuit, trois positions de roue ; `car_rear` / `car_rear_n` : dos, feux éteints / allumés ; `carte_*` / `carten_*` : vue de 3/4 dessus pour la carte, trois angles, jour / nuit.
+levés, allumés) ; `ar_0` : 3/4 arrière ; `cote_*` / `coten_*` : profil jour / nuit, trois positions de roue ; `car_rear` / `car_rear_n` : dos, feux éteints / allumés ; `carte_*` / `carten_*` : vue de 3/4 dessus pour la carte, trois angles, jour / nuit ; `tour_00` à `tour_24` : plateau tournant, du dos à l'avant.
