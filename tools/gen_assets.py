@@ -229,8 +229,8 @@ def main():
         ext[i] = list(g)
     FONT = basic + [[0] * 8] * 32 + ext
     SPR = {'car_rear': probe_art.rear(Spr, wheel_pair), 'mini': probe_art.mini(Spr), 'cassette': probe_art.cassette(Spr)}
-    for i in range(3): SPR[f'rear34_{i}'] = probe_art.rear34(Spr, .2, i * 40)
-    for i, l in enumerate((0, .5, 1, 2)): SPR[f'front34_{i}'] = probe_art.front34(Spr, .21, l)
+    for i in range(3): SPR[f'rear34_{i}'] = probe_art.rear34(Spr, i * 40); SPR[f'jour_{i}'] = probe_art.front34(Spr, 0, i * 40); SPR[f'nuit_{i}'] = probe_art.front34(Spr, 3, i * 40)
+    for i in (1, 2): SPR[f'phares_{i}'] = probe_art.front34(Spr, i)
     SPR.update({'palm': palm(), 'sign': sign(), 'lamp': lamp(), 'skyline': skyline(), 'hills': hills()})
     out = ['/* Genere par tools/gen_assets.py - ne pas modifier */', '#pragma once', 'typedef struct { short w, h; const unsigned char *px; } Sprite;']
     out.append('static const unsigned char font8[256][8] = {' + ','.join('{' + ','.join(map(str, g)) + '}' for g in FONT) + '};')
@@ -246,10 +246,10 @@ def main():
     out.append('static const unsigned char base_pal[256][3] = {' + ','.join('{%d,%d,%d}' % c for c in PAL) + '};')
     open(os.path.join(ROOT, 'src/assets.h'), 'w', newline='\n').write('\n'.join(out) + '\n')
     # XMB
-    pic = scene(240, 136, 76); paste(pic, SPR['palm'], 8, 50); paste(pic, SPR['palm'], 196, 46); paste(pic, SPR['front34_3'], 34, 70)
+    pic = scene(240, 136, 76); paste(pic, SPR['palm'], 8, 50); paste(pic, SPR['palm'], 196, 46); paste(pic, SPR['nuit_0'], 52, 78)
     title(pic, 40, 10, 'PROBE', 4) if 0 else title(pic, 18, 10, 'PROBE', 5)
     rgb(pic).resize((480, 272), Image.NEAREST).save(os.path.join(ROOT, 'PIC1.PNG'))
-    ic = Image.new('P', (144, 80)); sc = scene(144, 80, 44); ic.paste(sc); paste(ic, SPR['car_rear'], 24, 33); title(ic, 12, 5, 'PROBE', 3)
+    ic = Image.new('P', (144, 80)); sc = scene(144, 80, 44); ic.paste(sc); paste(ic, SPR['jour_0'], 3, 28); title(ic, 12, 5, 'PROBE', 3)
     rgb(ic).save(os.path.join(ROOT, 'ICON0.PNG'))
     sheet = Image.new('P', (240, 480), N(2)); x = y = rowh = 0
     for n, s in SPR.items():
