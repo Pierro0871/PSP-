@@ -10,6 +10,7 @@ int  mf_seek(MFile *f, int pos);
 void mf_close(MFile *f);
 
 // ---------- reglages ----------
+typedef struct { int x, y; char name[48]; } Place;
 typedef struct {
     int theme, car, night;       // night : 0 jour, 1 nuit, 2 auto
     int scan, eq, shuffle, repeat, autoplay;
@@ -19,7 +20,13 @@ typedef struct {
     char last[512]; int lastpos;
     char map[64];
     int nfav; struct { int x, y; char name[28]; } fav[8];
-    float odo;
+    float odo;                   // km entiers, le reste en metres dans odom
+    // ajouts : toujours a la fin, l'ancien fichier de reglages reste lisible
+    int odom, loud, autooff;     // volume route, arret quand le courant de la voiture est coupe
+    int conso, tank, fuelm;      // 1/10 L aux 100 km, litres, metres depuis le plein
+    float best;                  // record du 0 a 100
+    int going; Place dest;       // guidage a reprendre au prochain demarrage
+    int nrec; Place rec[6];      // dernieres destinations
 } Config;
 extern Config cfg;
 extern char app_dir[256];
@@ -42,6 +49,7 @@ typedef struct {
     int artoff, artlen; char path[512];      // pochette dans le fichier (ID3 APIC)
 } TrackInfo;
 extern TrackInfo now;
+extern volatile int au_gen;                    // change quand les infos de `now` changent
 extern volatile int au_paused, au_index;       // piste courante (-1 = rien)
 extern short au_vis[1024];                     // 512 derniers echantillons stereo
 void au_init(void);
@@ -53,7 +61,7 @@ void au_toggle(void);
 void au_queue_dir(int dir);                    // -1 = toute la bibliotheque
 void au_reshuffle(void);
 void au_sfx(int kind);                         // sons du lancement : 1 bande, 2 clac, 3 phares, 4 jingle, 5 moteur ; 0 = silence
-void au_beep(int kind);                        // 1 virage, 2 vitesse
+void au_beep(int kind);                        // 1 info, 2 vitesse, 3 a gauche (descend), 4 a droite (monte)
 void au_shutdown(void);
 extern const char *eq_names[6];
 void au_set_eq(int p);
@@ -78,7 +86,7 @@ void gps_start(void);
 void gps_stop(void);
 void gps_tick(float dt);                       // interpolation + mode demo (boucle principale)
 extern int   car_x, car_y;                     // position lissee, unites monde
-extern float car_hdg, car_kmh, trip_km, max_kmh;
+extern float car_hdg, car_kmh, trip_km, max_kmh, trip_s;   // trip_s : temps passe a rouler
 extern int   car_ok;
 
 // ---------- carte ----------

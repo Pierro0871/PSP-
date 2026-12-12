@@ -9,7 +9,7 @@
 #include "app.h"
 
 Gps gps;
-int car_x, car_y, car_ok; float car_hdg, car_kmh, trip_km, max_kmh;
+int car_x, car_y, car_ok; float car_hdg, car_kmh, trip_km, max_kmh, trip_s;
 static int sn = -1, sp = -1, se = -1; static float sd;       // etat de la demonstration
 static volatile int run; static SceUID th = -1;
 
@@ -133,5 +133,12 @@ void gps_tick(float dt) {
     float kmh = gps.state == GPS_FIX && gps.speed > 2 ? gps.speed : 0, k = dt * 3; if (k > 1) k = 1;
     car_kmh += (kmh - car_kmh) * k; if (car_kmh < .5f) car_kmh = 0;
     if (kmh > 3) { car_hdg += angdiff(gps.course, car_hdg) * k; car_hdg = fmodf(car_hdg + 720, 360); }
-    if (gps.state == GPS_FIX) { float d = kmh * dt / 3600; trip_km += d; if (cfg.gps == 1) cfg.odo += d; if (kmh > max_kmh) max_kmh = kmh; }
+    if (gps.state == GPS_FIX) {                                  // en metres : un float de km n'avance plus apres quelques milliers de km
+        static float acc; acc += kmh * dt / 3.6f; if (kmh > 3) trip_s += dt;
+        if (kmh > max_kmh) max_kmh = kmh;
+        if (acc >= 20) {
+            int m = acc; acc -= m; trip_km += m / 1000.0f;
+            if (cfg.gps == 1) { cfg.fuelm += m; cfg.odom += m; while (cfg.odom >= 1000) { cfg.odom -= 1000; cfg.odo += 1; } }
+        }
+    }
 }

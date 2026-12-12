@@ -6,3 +6,5 @@ void ui_loading(const char *what);
 void ui_frame(int hit, int rep, int held, int lx, int ly, float dt);  // appuis, repetition, maintenus, stick
 void ui_toast(const char *a, const char *b);
 int  ui_is_night(void);
+int  ui_power(int hit, float dt);                      // courant de la voiture : 1 = il est temps de dormir
+void ui_resumed(void);

@@ -13,7 +13,7 @@ int mf_open(MFile *f, const char *p) {
     return 0;
 }
 int mf_read(MFile *f, void *b, int n) {
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 25; i++) {
         int r = f->fd >= 0 ? sceIoRead(f->fd, b, n) : -1;
         if (r >= 0) { f->pos += r; return r; }
         // apres une veille le descripteur est mort : on rouvre au meme endroit
@@ -104,23 +104,38 @@ const char *lib_name(const char *path, char *out, int n) {
 // ---------- reglages ----------
 Config cfg; char app_dir[256] = "ms0:/PSP/GAME/PROBE";
 #define CFG_MAGIC 0x50524231
+static int cfg_read(const char *name) {
+    char p[300]; snprintf(p, sizeof p, "%s/%s", app_dir, name);
+    int fd = sceIoOpen(p, PSP_O_RDONLY, 0777), m = 0, sz = 0, ok = 0; static Config c;
+    if (fd < 0) return 0;
+    c = cfg;                                                     // un fichier plus ancien est plus court : le reste garde sa valeur par defaut
+    if (sceIoRead(fd, &m, 4) == 4 && m == CFG_MAGIC && sceIoRead(fd, &sz, 4) == 4 && sz >= 900 && sz < 65536) { int n = sz < (int)sizeof c ? sz : (int)sizeof c; ok = sceIoRead(fd, &c, n) == n; }
+    sceIoClose(fd); if (ok) cfg = c;
+    return ok;
+}
+static void lim(int *v, int a, int b) { if (*v < a) *v = a; if (*v > b) *v = b; }
 void cfg_load(void) {
-    char p[300]; snprintf(p, sizeof p, "%s/probe.cfg", app_dir);
-    int fd = sceIoOpen(p, PSP_O_RDONLY, 0777), m = 0, sz = 0, ok = 0;
-    if (fd >= 0) { ok = sceIoRead(fd, &m, 4) == 4 && m == CFG_MAGIC && sceIoRead(fd, &sz, 4) == 4 && sz == sizeof cfg && sceIoRead(fd, &cfg, sizeof cfg) == sizeof cfg; sceIoClose(fd); }
-    if (!ok) {
-        memset(&cfg, 0, sizeof cfg);
-        cfg.night = 2; cfg.repeat = 1; cfg.autoplay = 1; cfg.gps = 1; cfg.mode7 = 1; cfg.alert = 1; cfg.beep = 1; cfg.zoom = 2;
-    }
-    cfg.last[511] = 0; cfg.map[63] = 0; if (cfg.nfav < 0 || cfg.nfav > 8) cfg.nfav = 0;
+    memset(&cfg, 0, sizeof cfg);
+    cfg.night = 2; cfg.repeat = 1; cfg.autoplay = 1; cfg.gps = 1; cfg.mode7 = 1; cfg.alert = 1; cfg.beep = 1; cfg.zoom = 2; cfg.autooff = 1; cfg.conso = 90; cfg.tank = 58;
+    if (!cfg_read("probe.cfg")) cfg_read("probe.tmp");           // contact coupe juste avant le renommage
+    cfg.last[511] = 0; cfg.map[63] = 0; lim(&cfg.nfav, 0, 8); lim(&cfg.nrec, 0, 6); cfg.dest.name[47] = 0;
+    for (int i = 0; i < 8; i++) cfg.fav[i].name[27] = 0;
+    for (int i = 0; i < 6; i++) cfg.rec[i].name[47] = 0;
+    lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 5); lim(&cfg.night, 0, 2); lim(&cfg.eq, 0, 5); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 2); lim(&cfg.zoom, 0, 9);
+    lim(&cfg.conso, 40, 200); lim(&cfg.tank, 30, 90); if (cfg.fuelm < 0) cfg.fuelm = 0;
+    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff}; for (int i = 0; i < 8; i++) *b[i] = !!*b[i];
+    if (!(cfg.odo >= 0 && cfg.odo < 1e7f)) cfg.odo = 0;
+    if (!(cfg.best >= 0 && cfg.best < 100)) cfg.best = 0;
 }
 void cfg_save(void) {
+    static Config old; static int known; if (known && !memcmp(&old, &cfg, sizeof cfg)) return;   // rien de neuf : on menage la carte memoire
     char p[300], q[300]; snprintf(p, sizeof p, "%s/probe.cfg", app_dir); snprintf(q, sizeof q, "%s/probe.tmp", app_dir);
     int fd = sceIoOpen(q, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777), m = CFG_MAGIC, sz = sizeof cfg;
     if (fd < 0) return;
     int ok = sceIoWrite(fd, &m, 4) == 4 && sceIoWrite(fd, &sz, 4) == 4 && sceIoWrite(fd, &cfg, sz) == sz;
     sceIoClose(fd);
     if (!ok) return;
+    old = cfg; known = 1;
     sceIoRemove(p);                                              // pas de fichier tronque si le contact est coupe
     if (sceIoRename(q, p) < 0 && (fd = sceIoOpen(p, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777)) >= 0) {
         sceIoWrite(fd, &m, 4); sceIoWrite(fd, &sz, 4); sceIoWrite(fd, &cfg, sz); sceIoClose(fd);

@@ -20,7 +20,7 @@
 #define RING 65536              // ~1,5 s a 44,1 kHz
 #define BLOCK 1024
 TrackInfo now;
-volatile int au_paused = 1, au_index = -1;
+volatile int au_paused = 1, au_index = -1, au_gen;
 short au_vis[1024];
 const char *eq_names[6] = {"PLAT", "BASSES", "ROCK", "VOIX", "AIGUS", "MEGA BASS"};
 
@@ -49,8 +49,11 @@ static drwav_bool32 cb_wtell(void *u, drwav_int64 *c) { *c = ((MFile *)u)->pos; 
 
 static TrackInfo *meta_dst;
 static void cb_meta(void *u, drflac_metadata *m) {
+    TrackInfo *t = meta_dst;
+    if (m->type == DRFLAC_METADATA_BLOCK_TYPE_PICTURE && m->data.picture.pictureDataOffset && m->data.picture.pictureDataSize > 64 && (!t->artlen || m->data.picture.type == 3)) {
+        t->artoff = m->data.picture.pictureDataOffset; t->artlen = m->data.picture.pictureDataSize; return; }
     if (m->type != DRFLAC_METADATA_BLOCK_TYPE_VORBIS_COMMENT) return;
-    TrackInfo *t = meta_dst; drflac_vorbis_comment_iterator it; drflac_uint32 len; const char *s; char tmp[160];
+    drflac_vorbis_comment_iterator it; drflac_uint32 len; const char *s; char tmp[160];
     drflac_init_vorbis_comment_iterator(&it, m->data.vorbis_comment.commentCount, m->data.vorbis_comment.pComments);
     while ((s = drflac_next_vorbis_comment(&it, &len))) {
         int n = len < sizeof tmp - 1 ? len : sizeof tmp - 1; memcpy(tmp, s, n); tmp[n] = 0;
@@ -240,6 +243,20 @@ static void eq_run(short *s, int n) {
     }
 }
 
+// ---------- volume route : remonte les passages faibles, couverts par le bruit de la voiture ----------
+static void road_run(short *s, int n) {
+    static float env, g = 1; if (!cfg.loud) { env = 0; g = 1; return; }
+    for (int a = 0; a < n; a += 64) {
+        int m = n - a < 64 ? n - a : 64, pk = 0; short *q = s + a * 2;
+        for (int i = 0; i < m * 2; i++) { int v = q[i] < 0 ? -q[i] : q[i]; if (v > pk) pk = v; }
+        float p = pk / 32768.0f; env = p > env ? p : env + (p - env) * .0015f;       // monte d'un coup, redescend en une seconde environ
+        float t = g; if (env > .004f) { t = powf(.92f / env, .7f); if (t > 3.5f) t = 3.5f; if (t < 1) t = 1; if (t > .99f / env) t = .99f / env; if (t < 1) t = 1; }
+        float st = t < g ? (t - g) / 8 : (t - g) / m;                                  // baisse en 8 echantillons
+        for (int i = 0; i < m; i++) { g += st; if ((st < 0 && g < t) || (st > 0 && g > t)) g = t; q[i * 2] = sat(q[i * 2] * g); q[i * 2 + 1] = sat(q[i * 2 + 1] * g); }
+        g = t;
+    }
+}
+
 // ---------- file d'attente ----------
 static unsigned int seed = 1;
 static int rnd(int n) { seed = seed * 1103515245 + 12345; return (seed >> 16) % n; }
@@ -290,7 +307,7 @@ static int dec_thread(SceSize a, void *p) {
         if (cmd) {
             sceKernelWaitSema(cmd_sema, 1, 0); int c = cmd, t = cmd_track, ms = cmd_ms; cmd = 0; sceKernelSignalSema(cmd_sema, 1);
             flush_ring();
-            if (c == 1) { loaded = dec_open(tracks[t].path, &ti) >= 0; if (loaded) { now = ti; fails = 0; } else if (ti.title[0] == 0) lib_name(tracks[t].path, now.title, 96); }
+            if (c == 1) { loaded = dec_open(tracks[t].path, &ti) >= 0; if (loaded) { now = ti; au_gen++; fails = 0; } else if (ti.title[0] == 0) lib_name(tracks[t].path, now.title, 96); }
             if (loaded && (ms || c == 2)) { if (ms > ti.ms - 500 && ti.ms > 500) ms = ti.ms - 500; dec_seek(&ti, ms); }
             start_wr = wr; base_ms = ms; frac = 0;
             if (!cmd) pending = 0;
@@ -306,20 +323,20 @@ static int dec_thread(SceSize a, void *p) {
             if (!norder || (opos == norder - 1 && !cfg.repeat)) { loaded = 0; au_paused = 1; au_index = norder ? order[0] : -1; opos = 0;
                 if (au_index >= 0) send_cmd(1, au_index, 0); continue; }
             opos = (opos + 1) % norder; au_index = order[opos];
-            if (dec_open(tracks[au_index].path, &ti) >= 0) { now = ti; start_wr = wr; base_ms = 0; frac = 0; }
+            if (dec_open(tracks[au_index].path, &ti) >= 0) { now = ti; au_gen++; start_wr = wr; base_ms = 0; frac = 0; }
             else send_cmd(1, au_index, 0);
             continue;
         }
-        if (ti.rate == 44100) { eq_run(pcm, n); push(pcm, n); }
+        if (ti.rate == 44100) { eq_run(pcm, n); road_run(pcm, n); push(pcm, n); }
         else {                                         // reechantillonnage lineaire vers 44,1 kHz
             float step = ti.rate / 44100.0f; int k = 0;
             while (frac < n && running && !cmd) {
                 int i = (int)frac; float f = frac - i; const short *q = pcm + i * 2, *o = i ? q - 2 : last;
                 rs[k * 2] = o[0] + (q[0] - o[0]) * f; rs[k * 2 + 1] = o[1] + (q[1] - o[1]) * f; frac += step;
-                if (++k == 2400) { eq_run(rs, k); push(rs, k); k = 0; }
+                if (++k == 2400) { eq_run(rs, k); road_run(rs, k); push(rs, k); k = 0; }
             }
             frac -= n; last[0] = pcm[n * 2 - 2]; last[1] = pcm[n * 2 - 1];
-            if (k) { eq_run(rs, k); push(rs, k); }
+            if (k) { eq_run(rs, k); road_run(rs, k); push(rs, k); }
         }
     }
     dec_close();
@@ -377,9 +394,9 @@ static int out_thread(SceSize a, void *p) {
         memcpy(au_vis, o, sizeof au_vis);
         sfx_mix(o);
         if (beep_kind) {
-            int k = beep_kind, len = k == 1 ? 9000 : 16000;
+            int k = beep_kind, len = k == 2 ? 16000 : 9000; static const short fq[5][2] = {{0, 0}, {1047, 1047}, {1760, 1760}, {1320, 880}, {880, 1320}};
             for (int i = 0; i < BLOCK && beep_t < len; i++, beep_t++) {
-                int f = k == 1 ? (beep_t < 4500 ? 880 : 1320) : 1760, on = k == 1 || (beep_t / 2700) % 2 == 0;
+                int f = fq[k][beep_t >= 4500], on = k > 2 || (beep_t / 2700) % 2 == 0;
                 int v = on ? ((beep_t * f / 22050) & 1 ? 5200 : -5200) : 0;       // onde carree 8 bits
                 o[i * 2] = sat(o[i * 2] * 6 / 10 + v); o[i * 2 + 1] = sat(o[i * 2 + 1] * 6 / 10 + v);
             }

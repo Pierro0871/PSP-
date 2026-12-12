@@ -10,7 +10,7 @@
 volatile int rt_state; RPoint *rt_pts; int rt_n; Maneuver *rt_mv; int rt_nmv;
 float rt_done, rt_total, rt_secs; int rt_seg; char rt_dest[48]; int rt_dx, rt_dy;
 static RPoint *np; static int nn; static Maneuver *nm; static int nnm; static float ntot, nsec;
-static volatile int ready; static SceUID sema; static int sx, sy, ex, ey; static float offt;
+static volatile int ready; static SceUID sema; static int sx, sy, ex, ey, shdg; static float offt;
 static volatile int cancel;
 
 typedef struct { unsigned int f, n; } H; static H *heap; static int hn, hcap;
@@ -24,13 +24,13 @@ static H hpop(void) {
     heap[i] = l; return r;
 }
 
-static int nearest(int x, int y, int *u, int *e, float *t) {       // troncon le plus proche
-    float best = 1e30f; *u = -1; int win = 8000;
+static int nearest(int x, int y, int hd, int *u, int *e, float *t) {   // troncon le plus proche, de preference dans le sens de la marche (hd < 0 : inconnu)
+    float hx = sinf(hd / 57.29578f), hy = -cosf(hd / 57.29578f), pen = 15 / (float)world_mpu(y); pen *= pen; float best = 1e30f; *u = -1; int win = 8000;
     for (int pass = 0; pass < 2 && *u < 0; pass++, win = 400000) for (int i = 0; i < map_nnodes; i++) {
         int dx = map_nodes[i].x - x, dy = map_nodes[i].y - y; if (abs(dx) > win || abs(dy) > win) continue;
         for (unsigned int k = map_first[i]; k < map_first[i + 1]; k++) {
             Node *b = &map_nodes[map_edges[k].to]; float bx = b->x - map_nodes[i].x, by = b->y - map_nodes[i].y, q = (-dx * bx - dy * by) / (bx * bx + by * by + .01f);
-            q = q < 0 ? 0 : q > 1 ? 1 : q; float fx = dx + bx * q, fy = dy + by * q, d = fx * fx + fy * fy; if (d < best) { best = d; *u = i; *e = k; *t = q; }
+            q = q < 0 ? 0 : q > 1 ? 1 : q; float fx = dx + bx * q, fy = dy + by * q, d = fx * fx + fy * fy; if (hd >= 0 && bx * hx + by * hy < 0) d += pen; if (d < best) { best = d; *u = i; *e = k; *t = q; }
         }
     }
     return *u >= 0;
@@ -43,14 +43,15 @@ static int branches(int n, int from, int to) {                     // sorties po
 }
 
 static int solve(void) {
-    int su, se, du, de, n = map_nnodes; float st, dt; if (!nearest(sx, sy, &su, &se, &st) || !nearest(ex, ey, &du, &de, &dt)) return -1;
+    int su, se, du, de, n = map_nnodes; float st, dt; if (!nearest(sx, sy, shdg, &su, &se, &st) || !nearest(ex, ey, -1, &du, &de, &dt)) return -1;
     unsigned int *g = malloc(n * 4), *pr = malloc(n * 4); int ok = -1, goal = -1, dv = map_edges[de].to, sv = map_edges[se].to; int *path = 0;
     if (!g || !pr) goto out;
     memset(g, 0xff, n * 4); memset(pr, 0xff, n * 4); hn = 0;
     float hk = world_mpu(sy) / (130 / 3.6f) * 10 * .98f;             // 1/10 s par unite a 130 km/h
 #define HEUR(i) ((unsigned int)(sqrtf((float)(map_nodes[i].x - ex) * (map_nodes[i].x - ex) + (float)(map_nodes[i].y - ey) * (map_nodes[i].y - ey)) * hk))
     g[sv] = map_edges[se].t * (1 - st); hpush(g[sv] + HEUR(sv), sv);
-    int back = find_edge(sv, su); if (back >= 0) { g[su] = map_edges[back].t * st; hpush(g[su] + HEUR(su), su); }
+    int back = find_edge(sv, su); if (back >= 0) { g[su] = map_edges[back].t * st + (shdg >= 0 ? 300 : 0);   // demi-tour : compte 30 s
+         hpush(g[su] + HEUR(su), su); }
     for (int it = 0; hn && !cancel; it++) {
         H h = hpop(); int u = h.n; if (h.f > g[u] + HEUR(u) + 1) continue;
         if (u == du || u == dv) { goal = u; break; }
@@ -69,6 +70,7 @@ static int solve(void) {
     a = &map_nodes[du]; b = &map_nodes[dv]; np[nn].x = a->x + (b->x - a->x) * dt; np[nn].y = a->y + (b->y - a->y) * dt; np[nn].kmh = 30;
     np[nn].d = np[nn - 1].d + dist_m(np[nn - 1].x, np[nn - 1].y, np[nn].x, np[nn].y); nn++;
     ntot = np[nn - 1].d; nsec = g[goal] / 10.0f; nnm = 0;
+    if (shdg >= 0 && path[0] == su) { nm[0].pt = 0; nm[0].type = MV_UTURN; nm[0].left = 1; nm[0].exit = 0; nm[0].name = ""; nnm = 1; }
     for (int i = 1; i + 1 < cnt; i++) {                             // i = noeud, point i+1
         int in = find_edge(path[i - 1], path[i]), ou = find_edge(path[i], path[i + 1]); if (in < 0 || ou < 0) continue;
         Maneuver *m = &nm[nnm]; m->pt = i + 1; m->exit = 0; m->name = NAME(map_edges[ou]) ? map_names + NAME(map_edges[ou]) : "";
@@ -106,7 +108,7 @@ void rt_go(int x, int y, const char *name) {
     if (name != rt_dest) snprintf(rt_dest, sizeof rt_dest, "%s", name);
     rt_dx = x; rt_dy = y; offt = 0;
     if (!map_nnodes || !car_ok) { rt_state = RT_FAIL; return; }
-    sx = car_x; sy = car_y; ex = x; ey = y; ready = 0; cancel = 0; rt_state = RT_BUSY; sceKernelSignalSema(sema, 1);
+    sx = car_x; sy = car_y; shdg = car_kmh > 8 ? (int)car_hdg : -1; ex = x; ey = y; ready = 0; cancel = 0; rt_state = RT_BUSY; sceKernelSignalSema(sema, 1);
 }
 void rt_stop(void) {
     if (rt_state == RT_BUSY) { cancel = 1; while (!ready) sceKernelDelayThread(5000); if (ready == 1) { free(np); free(nm); np = 0; nm = 0; } ready = 0; }
