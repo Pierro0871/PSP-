@@ -14,6 +14,7 @@ typedef struct {
     int theme, car, night;       // night : 0 jour, 1 nuit, 2 auto
     int scan, eq, shuffle, repeat, autoplay;
     int gps;                     // 0 arret, 1 PSP-290, 2 demo
+    int scene;                   // decor de l'ecran K7
     int mode7, alert, beep, zoom, units;
     char last[512]; int lastpos;
     char map[64];
@@ -38,6 +39,7 @@ void to_latin1(const char *in, char *out, int n);          // UTF-8 (ou Latin-1)
 typedef struct {
     char title[96], artist[96], album[96], fmt[8];
     int ms, rate, kbps, ch;
+    int artoff, artlen; char path[512];      // pochette dans le fichier (ID3 APIC)
 } TrackInfo;
 extern TrackInfo now;
 extern volatile int au_paused, au_index;       // piste courante (-1 = rien)
@@ -54,6 +56,12 @@ void au_beep(int kind);                        // 1 virage, 2 vitesse
 void au_shutdown(void);
 extern const char *eq_names[6];
 void au_set_eq(int p);
+
+// ---------- pochette ----------
+#define COVER 48
+extern unsigned char cover_px[COVER * COVER]; extern volatile int cover_ok;
+void cover_init(void);
+void cover_tick(void);                         // demande la pochette quand la piste change
 
 // ---------- GPS ----------
 enum { GPS_OFF, GPS_INIT, GPS_NODEV, GPS_SEARCH, GPS_FIX, GPS_ERROR };

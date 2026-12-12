@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
     cfg_load(); gfx_init(); gfx_set_look(cfg.theme, cfg.car, ui_is_night());
     ui_loading("LECTURE DES DISQUES"); lib_scan();
     ui_loading("LECTURE DE LA CARTE"); map_list_next(0);
-    rt_init(); au_init(); gps_start();
+    rt_init(); cover_init(); au_init(); gps_start();
 
     SceCtrlData pad; int prev = ~0;
     for (int t = 0; t < ui_boot_len() && !quit; t++) {

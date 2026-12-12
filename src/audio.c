@@ -101,6 +101,10 @@ static int id3_read(MFile *f, TrackInfo *t) {        // renvoie la taille du tag
             else if (!memcmp(h, v == 2 ? "TP1" : "TPE1", v == 2 ? 3 : 4)) dst = t->artist;
             else if (!memcmp(h, v == 2 ? "TAL" : "TALB", v == 2 ? 3 : 4)) dst = t->album;
             if (dst) { int n = mf_read(f, body, fs < (int)sizeof body ? fs : (int)sizeof body); if (n > 0) id3_text(body, n, dst, 96); }
+            if (!memcmp(h, v == 2 ? "PIC" : "APIC", v == 2 ? 3 : 4) && !t->artlen && fs > 64) {   // on cherche l'en-tete de l'image
+                int n = mf_read(f, body, sizeof body < (unsigned)fs ? sizeof body : fs);
+                for (int i = 0; i + 4 < n; i++) if ((body[i] == 0xff && body[i + 1] == 0xd8 && body[i + 2] == 0xff) || !memcmp(body + i, "\x89PNG", 4)) { t->artoff = at + hl + i; t->artlen = fs - i; break; }
+            }
             at += hl + fs;
         }
     }
@@ -147,7 +151,7 @@ static void dec_close(void) {
 
 static short pcm[DRMP3_MAX_SAMPLES_PER_FRAME * 2];
 static int dec_open(const char *path, TrackInfo *t) {
-    dec_close(); memset(t, 0, sizeof *t);
+    dec_close(); memset(t, 0, sizeof *t); snprintf(t->path, sizeof t->path, "%s", path);
     const char *e = strrchr(path, '.');
     if (!e || mf_open(&D.f, path) < 0) return -1;
     if (!strcasecmp(e, ".flac")) {

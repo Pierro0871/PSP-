@@ -17,7 +17,8 @@
 #define T(i) (80 + (i))
 #define C(i) (88 + (i))
 enum { M_LAND = 96, M_WATER, M_WOOD, M_PARK, M_CASE, M_MINOR, M_TERT, M_SEC, M_PRIM, M_TRUNK, M_MOTOR, M_RAIL,
-       M_ROUTE, M_ROUTE2, M_GRID, M_LABEL };
+       M_ROUTE, M_ROUTE2, M_GRID, M_LABEL, M_WAVE = 117, M_LINE, M_FOAM };
+extern int gfx_t;                               // compteur d'images (vagues, scintillements)
 enum { L_BG = 112, L_OFF, L_DIM, L_ON, L_HOT };
 
 extern unsigned char *fb;                       // tampon courant (STRIDE x SH)
@@ -25,6 +26,7 @@ extern unsigned char *fb;                       // tampon courant (STRIDE x SH)
 void gfx_init(void);
 void gfx_present(int scanlines);
 void gfx_set_look(int theme, int car, int night); // recalcule la palette
+void gfx_set_cover(const unsigned char rgb[64][3]); // couleurs 160..223, reservees a la pochette
 void gfx_fade(float f);                           // 0 = noir, 1 = normal
 
 void clip_set(int x0, int y0, int x1, int y1);    // bornes x1,y1 exclues
@@ -39,6 +41,8 @@ void dither(int x, int y, int w, int h, int c);   // damier
 void circle(int cx, int cy, int r, int c);        // disque plein
 void spr(const Sprite *s, int x, int y);
 void spr_scaled(const Sprite *s, int cx, int by, float sc);   // ancre : bas-centre
+void layer(const Sprite *s, int y, int off);                  // bande de decor en boucle (240 px)
+void glow(int cx, int cy, int r, int c, int force);           // halo trame
 void spr_tint(const Sprite *s, int x, int y, int c1, int c2, int flip, int scale);
 void panel(int x, int y, int w, int h, int base);             // cadre biseaute
 

@@ -51,7 +51,7 @@ int map_open(const char *path) {
     map_nodes = load(h.o_nodes, h.nnodes * sizeof *map_nodes); map_first = load(h.o_first, (h.nnodes + 1) * 4); map_edges = load(h.o_edges, h.nedges * sizeof *map_edges);
     if (map_nodes && map_first && map_edges) { map_nnodes = h.nnodes; map_nedges = h.nedges; }
     else { free(map_nodes); free(map_first); free(map_edges); map_nodes = 0; map_first = 0; map_edges = 0; }
-    int fr = sceKernelTotalFreeMemSize(); budget = fr > 24000000 ? 8000000 : 3000000;
+    void *probe = malloc(14000000); budget = probe ? 8000000 : 2500000; free(probe);
     map_ok = 1; return 0;
 }
 
@@ -109,7 +109,7 @@ static void seg(float ax, float ay, float bx, float by, float wpx, int wmin, int
         if (w < .45f && add == 0 && wmin < 1) return;            // trop loin : on allege
     } else { x0 = P.v->carx + ax; y0 = P.v->cary + ay; x1 = P.v->carx + bx; y1 = P.v->cary + by; }
     int iw = w + .5f; if (iw < wmin) iw = wmin; if (iw < 1) iw = 1; if (iw > 13) iw = 13;
-    if (add) { if (iw < 3) return; iw += 2; }
+    if (add > 0) { if (iw < 3) return; iw += 2; } else if (add < 0) { if (iw < 7) return; iw = 1; }
     line(x0, y0, x1, y1, iw, c);
 }
 void map_line(const View *v, int x0, int y0, int x1, int y1, float wm, int wmin, int c) {
@@ -137,6 +137,19 @@ static void fill(const short *p, int n, float tx, float ty, float k, int c) {
 
 static void inv(float rx, float ry, float *wx, float *wy) { *wx = (rx * P.ca - ry * P.sa) / P.sc; *wy = (rx * P.sa + ry * P.ca) / P.sc; }
 
+// damier ancre au monde, calcule ligne par ligne comme le Mode 7 de la SNES
+static void ground(int ox, int oy, const View *v) {
+    float cell = 44 * v->mpp / mpu_f(v->cy); int s = 4; while ((1 << (s + 1)) < cell) s++;
+    for (int y = oy; y < v->y1; y++) {
+        float z = D0, k = 1, ry = y - v->cary;
+        if (v->tilt) { k = (y + .5f - P.hy) / (v->cary - P.hy); z = D0 / k; ry = D0 - z; }
+        unsigned char *d = fb + y * STRIDE; if (z > 230) { memset(d + ox, M_LAND, v->x1 - ox); continue; }
+        float wx, wy, ex, ey; inv((ox - v->carx) / k, ry, &wx, &wy); inv((ox + 1 - v->carx) / k, ry, &ex, &ey);
+        int x0 = wx * 16 + (v->cx & ((2 << s) - 1)) * 16, y0 = wy * 16 + (v->cy & ((2 << s) - 1)) * 16, dx = (ex - wx) * 16, dy = (ey - wy) * 16, q = s + 4;
+        for (int x = ox; x < v->x1; x++, x0 += dx, y0 += dy) d[x] = ((x0 >> q) ^ (y0 >> q)) & 1 ? M_FOAM : M_LAND;
+    }
+}
+
 void map_draw(const View *v, int t) {
     static const unsigned char col[12] = {M_WOOD, M_PARK, M_WATER, M_LAND, M_WATER, M_RAIL, M_MINOR, M_TERT, M_SEC, M_PRIM, M_TRUNK, M_MOTOR};
     static const unsigned char wm[12] = {0, 0, 0, 0, 9, 3, 6, 8, 9, 11, 13, 17};
@@ -149,7 +162,7 @@ void map_draw(const View *v, int t) {
         for (int i = 0; i < v->x1 - ox; i++) { int hh = 2 + ((i + (int)v->hdg * 3) * 7919 >> 4 & 3); for (int k = 0; k < hh; k++) px(ox + i, hz - 1 - k, SKY(4)); }
         oy = hz;
     }
-    rect(ox, oy, v->x1 - ox, v->y1 - oy, M_LAND);
+    ground(ox, oy, v);
     if (!map_ok) { clip_reset(); return; }
     // zone visible en coordonnees monde
     float lx = 1e12f, ly = 1e12f, hx = -1e12f, hy = -1e12f; float cr[4][2];
@@ -169,7 +182,7 @@ void map_draw(const View *v, int t) {
         unsigned char *d = tile(lod, x, y, &loads); if (!d) continue;
         T_[nt].d = d; T_[nt].tx = wx; T_[nt].ty = wy; T_[nt].x0 = (lx - wx) / k; T_[nt].y0 = (ly - wy) / k; T_[nt].x1 = (hx - wx) / k; T_[nt].y1 = (hy - wy) / k; nt++;
     }
-    for (int pass = 0; pass < 3; pass++) for (int c = pass ? (pass == 1 ? W_MINOR : W_RIVER) : 0; c <= (pass ? W_MOTOR : W_LAND); c++) {
+    for (int pass = 0; pass < 4; pass++) for (int c = pass ? (pass == 1 ? W_MINOR : pass == 3 ? W_PRIM : W_RIVER) : 0; c <= (pass ? W_MOTOR : W_LAND); c++) {
         if (pass == 1 && v->tilt && c == W_MINOR && v->mpp > 2) continue;
         for (int i = 0; i < nt; i++) {
             const unsigned int *off = (unsigned int *)(T_[i].d + 4); const unsigned char *p = T_[i].d + off[c], *e = T_[i].d + off[c + 1];
@@ -179,7 +192,7 @@ void map_draw(const View *v, int t) {
                 if (!pass) { fill(q, w->n, T_[i].tx, T_[i].ty, k, col[c]); continue; }
                 float px0, py0, px1, py1, wd = wm[c] / v->mpp; rot(q[0] * k + T_[i].tx, q[1] * k + T_[i].ty, &px0, &py0);
                 for (int j = 1; j < w->n; j++) { rot(q[j * 2] * k + T_[i].tx, q[j * 2 + 1] * k + T_[i].ty, &px1, &py1);
-                    seg(px0, py0, px1, py1, wd, wmin[c], pass == 1, pass == 1 ? M_CASE : col[c]); px0 = px1; py0 = py1; }
+                    seg(px0, py0, px1, py1, wd, wmin[c], pass == 1 ? 1 : pass == 3 ? -1 : 0, pass == 1 ? M_CASE : pass == 3 ? M_LINE : col[c]); px0 = px1; py0 = py1; }
             }
         }
     }

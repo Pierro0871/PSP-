@@ -4,6 +4,8 @@ Necessite Pillow.  Usage : python tools/gen_assets.py"""
 import math, os, re
 from PIL import Image, ImageDraw
 
+import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import probe_art
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # --- index de palette (identiques a gfx.h) ---
 K = 1
@@ -68,90 +70,6 @@ def wheel_pair(s, x0, x1, y0, y1):
     s.half([(x0, y0), (x1, y0), (x1, y1 - 1), (x1 - 1, y1), (x0 + 1, y1), (x0, y1 - 1)], K)
     s.half([(x0 + 2, y1 - 2), (x1 - 2, y1 - 2)], T(1))
 
-def car_rear():
-    w, hh = 92, 46; s = Spr(w, hh); m = w // 2 - 1 + 1
-    s.half([(m, 43), (9, 43), (12, 45), (m, 45)], K)                      # ombre
-    wheel_pair(s, 8, 20, 32, 45)
-    # pavillon et montants
-    s.half([(m, 2), (32, 2), (27, 4), (17, 17), (m, 17)], C(3))
-    s.hline(33, m, 2, C(6)); s.hline(29, m, 3, C(5))
-    # lunette arriere bulle
-    s.half([(m, 5), (31, 5), (22, 16), (m, 16)], B(0))
-    s.half([(m, 6), (32, 6), (30, 8), (m, 8)], B(1))
-    s.half([(m, 12), (27, 12), (23, 16), (m, 16)], K)
-    for i in range(5):                                                   # reflets diagonaux
-        s.d.line([(36 + i, 14), (43 + i, 6)], fill=B(2 if i in (0, 4) else 3))
-    s.d.line([(58, 14), (64, 7)], fill=B(2))
-    # epaules / hayon
-    s.half([(m, 17), (17, 17), (9, 20), (6, 24), (m, 24)], C(4))
-    s.hline(18, m, 17, C(6)); s.hline(13, m, 18, C(5))
-    # becquet
-    s.half([(m, 14), (25, 14), (22, 15), (21, 17), (m, 17)], C(4)); s.hline(25, m, 14, C(7)); s.hline(22, m, 17, C(1))
-    s.half([(44, 15), (47, 15)], R(6)); s.half([(43, 15), (44, 15)], R(7))
-    # flancs
-    s.half([(m, 24), (6, 24), (5, 28), (5, 34), (7, 38), (m, 38)], C(3))
-    # bandeau de feux pleine largeur
-    s.half([(m, 22), (9, 22), (7, 25), (7, 29), (m, 29)], K)
-    s.half([(28, 23), (10, 23), (8, 25), (8, 28), (28, 28)], R(3))
-    s.half([(27, 23), (11, 23), (10, 24), (27, 24)], R(5))
-    s.half([(17, 25), (9, 25), (9, 27), (17, 27)], R(6))
-    s.half([(24, 25), (19, 25), (19, 27), (24, 27)], Y(5))
-    s.half([(m, 23), (30, 23), (30, 28), (m, 28)], R(1)); s.hline(30, m, 23, R(2))
-
-    letters = {'P': ('111', '101', '111', '100'), 'R': ('110', '101', '110', '101'), 'O': ('111', '101', '101', '111'),
-               'B': ('110', '111', '101', '111'), 'E': ('111', '110', '100', '111')}
-    x = m - 10
-    for ch in 'PROBE':
-        for j, row in enumerate(letters[ch]):
-            for i, v in enumerate(row):
-                if v == '1': s.im.putpixel((x + i, 24 + j), N(6))
-        x += 4
-    # bouclier
-    s.hline(6, m, 30, C(5)); s.hline(5, m, 31, C(4))
-    s.half([(m, 35), (6, 35), (7, 38), (11, 40), (m, 40)], C(1)); s.hline(6, m, 35, C(2))
-    s.half([(m, 31), (36, 31), (36, 36), (m, 36)], K)                     # plaque
-    s.half([(m, 32), (37, 32), (37, 35), (m, 35)], Y(5))
-    for x in (40, 42, 45, 47, 50, 52): s.d.line([(x, 33), (x, 34)], fill=K)
-    s.half([(m, 40), (22, 40), (25, 42), (m, 42)], T(0))
-    s.d.rectangle((66, 40, 71, 42), fill=CH(6)); s.d.rectangle((67, 41, 70, 41), fill=K)  # echappement
-    s.outline(); return s
-
-def car_front():
-    w, hh = 112, 52; s = Spr(w, hh); m = w // 2
-    s.half([(m, 49), (12, 49), (15, 51), (m, 51)], K)
-    wheel_pair(s, 9, 23, 36, 51)
-    s.half([(m, 1), (38, 1), (33, 3), (22, 18), (m, 18)], C(3)); s.hline(39, m, 1, C(6)); s.hline(35, m, 2, C(5))
-    s.half([(m, 4), (37, 4), (25, 17), (m, 17)], B(0)); s.half([(m, 5), (38, 5), (34, 9), (m, 9)], B(1))
-    for i in range(7): s.d.line([(40 + i, 16), (52 + i, 4)], fill=B(3 if 0 < i < 6 else 2))
-    for i in range(2): s.d.line([(70 + i, 16), (79 + i, 7)], fill=B(2))
-    s.d.line([(45, 17), (60, 14)], fill=K); s.d.line([(66, 17), (81, 14)], fill=K)     # essuie-glaces
-    s.half([(21, 14), (13, 14), (11, 16), (12, 19), (21, 19)], C(4)); s.hline(13, 20, 14, C(6))   # retros
-    # capot plongeant
-    s.half([(m, 18), (23, 18), (13, 24), (9, 30), (m, 33)], C(4))
-    s.half([(m, 18), (40, 18), (32, 31), (m, 32)], C(5)); s.hline(26, m, 18, C(6))
-    s.half([(48, 20), (45, 29)], C(6))
-    s.half([(m, 30), (8, 30), (6, 34), (6, 40), (10, 45), (m, 45)], C(3)); s.hline(9, m, 30, C(6)); s.hline(8, m, 31, C(5))
-    # trappes de phares
-    s.half([(34, 22), (17, 22), (13, 29), (33, 29)], C(3)); s.half([(33, 23), (18, 23), (15, 28), (32, 28)], C(4))
-    # bouche, antibrouillards, clignotants
-    s.half([(m, 37), (36, 37), (33, 42), (m, 42)], K); s.hline(36, m, 39, T(2)); s.hline(35, m, 41, T(1))
-    s.half([(30, 37), (19, 37), (19, 41), (28, 41)], K); s.half([(27, 38), (21, 38), (21, 40), (27, 40)], Y(4)); s.hline(22, 25, 38, Y(7))
-    s.half([(17, 35), (8, 35), (8, 38), (15, 38)], Y(3)); s.hline(9, 15, 35, Y(5))
-    s.half([(m, 43), (12, 43), (14, 46), (m, 46)], C(1))
-    s.half([(m, 33), (51, 33), (51, 35), (m, 35)], CH(5)); s.hline(52, m, 33, CH(7))     # badge neutre
-    s.half([(m, 46), (18, 46), (20, 48), (m, 48)], T(0))
-    s.outline(); return s
-
-def popup():                                                               # phare escamotable
-    s = Spr(22, 12)
-    s.d.polygon([(3, 0), (18, 0), (21, 3), (21, 11), (0, 11), (0, 3)], fill=C(4)); s.d.line([(3, 0), (18, 0)], fill=C(7)); s.d.line([(2, 1), (19, 1)], fill=C(5))
-    s.d.rectangle((2, 3, 19, 11), fill=K); s.d.rectangle((3, 4, 18, 10), fill=N(5)); s.d.rectangle((4, 4, 17, 6), fill=N(7))
-    for x in (7, 10, 14): s.d.line([(x, 4), (x, 10)], fill=N(4))
-    return s
-
-def popup_on():
-    s = popup(); s.d.rectangle((3, 4, 18, 10), fill=Y(7)); s.d.rectangle((6, 5, 15, 9), fill=N(7)); return s
-
 def palm():
     s = Spr(40, 64); d = s.d
     for y in range(18, 64):
@@ -176,6 +94,13 @@ def sign():
     for x in (6, 14, 22):
         for i in range(5):
             d.line([(x + i, 5 + i), (x + i + 2, 5 + i)], fill=Y(6)); d.line([(x + i, 14 - i), (x + i + 2, 14 - i)], fill=Y(6))
+    return s
+
+def hills():                                                              # chaine de collines lointaine, raccord parfait sur 240 px
+    s = Spr(240, 26)
+    for x in range(240):
+        a = x / 240 * 2 * math.pi; v = 13 + 5 * math.sin(a * 2 + 1) + 3 * math.sin(a * 5) + 2 * math.sin(a * 11 + 2) + 1.3 * math.sin(a * 23); y0 = round(26 - v)
+        for y in range(y0, 26): s.im.putpixel((x, y), SKY(5) if y == y0 else SKY(4) if (y - y0 < 5 and (x + y) % 2) else SKY(3))
     return s
 
 def lamp():
@@ -288,8 +213,24 @@ def main():
     global FONT, SPR
     basic = parse_font(os.path.join(ROOT, 'tools/font8x8_basic.h'), 128); ext = parse_font(os.path.join(ROOT, 'tools/font8x8_ext_latin.h'), 96)
     assert len(basic) == 128 and len(ext) == 96
+    import unicodedata
+    ACC = {0x300: (0x0c, 0x18), 0x301: (0x18, 0x0c), 0x302: (0x1c, 0x36), 0x303: (0x6e, 0x3b), 0x308: (0x36, 0), 0x30a: (0x1c, 0x14)}
+    for i in range(32, 96):
+        d = unicodedata.normalize('NFD', chr(0xA0 + i))
+        if len(d) != 2: continue
+        g = list(basic[ord(d[0])]); ac = ord(d[1])
+        if ac == 0x327: g[7] = 0x18 if d[0] == 'c' else 0x18; ext[i] = g; continue
+        if ac not in ACC: continue
+        if d[0].isupper(): g = [0, 0] + g[0:3] + g[4:7]               # capitale raccourcie d'une ligne
+        elif d[0] == 'i': g[0] = g[1] = 0
+        g[0], g[1] = ACC[ac] if not d[0].isupper() else (ACC[ac][0] | ACC[ac][1], 0)
+        if d[0].isupper() and ac in (0x300, 0x301, 0x302): g[0], g[1] = ACC[ac]
+        ext[i] = g
     FONT = basic + [[0] * 8] * 32 + ext
-    SPR = {'car_rear': car_rear(), 'car_front': car_front(), 'popup': popup(), 'popup_on': popup_on(), 'palm': palm(), 'sign': sign(), 'lamp': lamp(), 'skyline': skyline()}
+    SPR = {'car_rear': probe_art.rear(Spr, wheel_pair), 'mini': probe_art.mini(Spr), 'cassette': probe_art.cassette(Spr)}
+    for i in range(3): SPR[f'rear34_{i}'] = probe_art.rear34(Spr, .2, i * 40)
+    for i, l in enumerate((0, .5, 1, 2)): SPR[f'front34_{i}'] = probe_art.front34(Spr, .21, l)
+    SPR.update({'palm': palm(), 'sign': sign(), 'lamp': lamp(), 'skyline': skyline(), 'hills': hills()})
     out = ['/* Genere par tools/gen_assets.py - ne pas modifier */', '#pragma once', 'typedef struct { short w, h; const unsigned char *px; } Sprite;']
     out.append('static const unsigned char font8[256][8] = {' + ','.join('{' + ','.join(map(str, g)) + '}' for g in FONT) + '};')
     mini = [[0] * 5 for _ in range(128)]
@@ -304,12 +245,12 @@ def main():
     out.append('static const unsigned char base_pal[256][3] = {' + ','.join('{%d,%d,%d}' % c for c in PAL) + '};')
     open(os.path.join(ROOT, 'src/assets.h'), 'w', newline='\n').write('\n'.join(out) + '\n')
     # XMB
-    pic = scene(240, 136, 76); paste(pic, SPR['palm'], 8, 50); paste(pic, SPR['palm'], 196, 46); paste(pic, SPR['car_rear'], 74, 84)
+    pic = scene(240, 136, 76); paste(pic, SPR['palm'], 8, 50); paste(pic, SPR['palm'], 196, 46); paste(pic, SPR['front34_3'], 34, 70)
     title(pic, 40, 10, 'PROBE', 4) if 0 else title(pic, 18, 10, 'PROBE', 5)
     rgb(pic).resize((480, 272), Image.NEAREST).save(os.path.join(ROOT, 'PIC1.PNG'))
-    ic = Image.new('P', (144, 80)); sc = scene(144, 80, 44); ic.paste(sc); paste(ic, SPR['car_rear'], 26, 34); title(ic, 12, 5, 'PROBE', 3)
+    ic = Image.new('P', (144, 80)); sc = scene(144, 80, 44); ic.paste(sc); paste(ic, SPR['car_rear'], 24, 33); title(ic, 12, 5, 'PROBE', 3)
     rgb(ic).save(os.path.join(ROOT, 'ICON0.PNG'))
-    sheet = Image.new('P', (240, 300), N(2)); x = y = rowh = 0
+    sheet = Image.new('P', (240, 480), N(2)); x = y = rowh = 0
     for n, s in SPR.items():
         if x + s.w > 240: x = 0; y += rowh + 2; rowh = 0
         paste(sheet, s, x, y); x += s.w + 3; rowh = max(rowh, s.h)
@@ -318,4 +259,4 @@ def main():
 if __name__ == '__main__':
     import sys
     sheet, pic = main()
-    if len(sys.argv) > 1: sheet.resize((960, 1200), Image.NEAREST).save(sys.argv[1])
+    if len(sys.argv) > 1: sheet.resize((960, 1920), Image.NEAREST).save(sys.argv[1])

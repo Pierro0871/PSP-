@@ -10,7 +10,7 @@ static unsigned char __attribute__((aligned(64))) bufs[2][STRIDE * 256];
 static unsigned int __attribute__((aligned(64))) clut[2][256];
 static unsigned int __attribute__((aligned(64))) list[8192];
 static unsigned char pal[256][3];
-unsigned char *fb = bufs[0];
+unsigned char *fb = bufs[0]; int gfx_t;
 static int cur, cx0, cy0, cx1 = SW, cy1 = SH;
 static float fade = 1;
 
@@ -92,6 +92,8 @@ static void ramp(int base, int n, const unsigned int *st, int ns) {
     }
 }
 
+static unsigned char cov[64][3]; static int lt, lc, ln_;
+void gfx_set_cover(const unsigned char c[64][3]) { memcpy(cov, c, sizeof cov); gfx_set_look(lt, lc, ln_); }
 void gfx_set_look(int theme, int car, int night) {
     static const unsigned int sky[4][6] = {
         {0x140c3c, 0x3c1464, 0x8c1c78, 0xe04468, 0xfc9048, 0xffdc78},   // Sunset
@@ -110,10 +112,12 @@ void gfx_set_look(int theme, int car, int night) {
         0xffa838, 0xff7040, 0xff4878, 0x5c4068, 0x30f0e0, 0x108c98, 0x383458, 0xffffff};
     static const unsigned int lcd[4][5] = {{0x0c0a24, 0x1a1840, 0x0c7c90, 0x38e8dc, 0xe8fff8}, {0x041c20, 0x0a3034, 0x148468, 0x58f0a8, 0xf0ffe0},
         {0x180804, 0x2c1408, 0x984008, 0xffa028, 0xfff0b0}, {0x040818, 0x0c1630, 0x1c5090, 0x58b0ff, 0xe8f6ff}};
-    memcpy(pal, base_pal, sizeof pal);
+    lt = theme; lc = car; ln_ = night;
+    memcpy(pal, base_pal, sizeof pal); memcpy(pal[160], cov, sizeof cov);
     theme &= 3;
     ramp(16, 16, sky[theme], 6); ramp(40, 8, aa[theme], 4); ramp(48, 8, bb[theme], 4); ramp(88, 8, cars[car % 6], 6);
     for (int i = 0; i < 16; i++) hex(96 + i, day[i]);
+    hex(117, 0x3c88c4); hex(118, 0xffe8b0); hex(119, 0x242040);
     for (int i = 0; i < 5; i++) hex(112 + i, lcd[theme][i]);
     if (night) for (int i = 1; i < 256; i++) {      // nuit : moins de bleu et de lumiere
         pal[i][0] = pal[i][0] * 60 / 100; pal[i][1] = pal[i][1] * 48 / 100; pal[i][2] = pal[i][2] * 42 / 100;
@@ -186,12 +190,24 @@ void poly(const short *p, int n, int c) {
         for (int i = 0; i + 1 < k; i += 2) {
             int a = xs[i] < -9 ? -9 : xs[i] > 999 ? 999 : (int)xs[i], b = xs[i + 1] < -9 ? -9 : xs[i + 1] > 999 ? 999 : (int)xs[i + 1];
             hline(a, b, y, c);
+            if (c == M_WATER && !(y & 3)) for (int q = a < cx0 ? cx0 : a; q <= b && q < cx1; q++) if ((q + y * 11 + gfx_t / 5 * (y & 4 ? 1 : -1) + 4096) % 29 < 4) fb[y * STRIDE + q] = M_WAVE;
         }
     }
 }
 
 void spr(const Sprite *s, int x, int y) {
     for (int j = 0; j < s->h; j++) for (int i = 0; i < s->w; i++) { int v = s->px[j * s->w + i]; if (v) px(x + i, y + j, v); }
+}
+void layer(const Sprite *s, int y, int off) {
+    off %= 240; if (off < 0) off += 240;
+    for (int j = 0; j < s->h; j++) if (y + j >= cy0 && y + j < cy1) {
+        unsigned char *d = fb + (y + j) * STRIDE; const unsigned char *r = s->px + j * 240;
+        for (int x = 0, u = off; x < SW; x++) { if (r[u]) d[x] = r[u]; if (++u == 240) u = 0; }
+    }
+}
+void glow(int cx, int cy, int r, int c, int force) {
+    static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) { int d = x * x + y * y; if (d < r * r && force * (r * r - d) / (r * r) > bay[(cy + y) & 3][(cx + x) & 3]) px(cx + x, cy + y, c); }
 }
 void spr_scaled(const Sprite *s, int cx, int by, float sc) {
     int w = s->w * sc, h = s->h * sc;
