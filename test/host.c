@@ -186,7 +186,7 @@ static void essai4(void) {                                     // musique, voix,
     appui(R1); appui(TRI); appui(TRI); attend(.2f); photo("29_journal"); appui(TRI);
     // ecrans
     appui(R1); appui(DOWN); appui(X); for (int i = 0; i < 40; i++) appui(UP); attend(.2f); photo("30_peinture"); CHECK(cfg.car == 6, "peinture perso"); appui(O); for (int i = 0; i < 8; i++) appui(DOWN); attend(.1f); photo("31_reglages"); appui(X); attend(.2f); photo("32_egaliseur"); appui(O);
-    cfg.car = 0; appui(R1); attend(5); for (int i = 0; i < 3; i++) { cfg.facade = i; cfg.meteo = i; cfg.scene = 0; attend(1.3f); char b[32]; sprintf(b, "33_facade%d", i); photo(b); } cfg.scene = 1; attend(1); photo("34_pluie"); cfg.night = 1; attend(1.5f); photo("35_pluie_nuit"); cfg.scene = 0; attend(1); photo("36_nuit"); cfg.night = 0; cfg.meteo = 1; cfg.scene = 3; attend(2); photo("37_plateau"); attend(1.2f); photo("38_plateau"); cfg.scene = 0;
+    cfg.car = 0; appui(R1); attend(5); for (int i = 0; i < 3; i++) { cfg.facade = i; cfg.meteo = i; cfg.scene = 0; attend(1.3f); char b[32]; sprintf(b, "33_facade%d", i); photo(b); } cfg.scene = 1; attend(1); photo("34_pluie"); cfg.night = 1; attend(1.5f); photo("35_pluie_nuit"); cfg.scene = 0; attend(1); photo("36_nuit"); cfg.night = 0; cfg.meteo = 1; cfg.scene = 3; attend(2); photo("37_plateau"); attend(1.2f); photo("38_plateau"); cfg.night = 1; attend(2.5f); photo("39_plateau_nuit"); cfg.night = 0; cfg.meteo = 0; cfg.scene = 0; au_paused = 1; attend(33); photo("40_plateau_seul"); au_paused = 0;
 }
 static void *scenario(void *a) { (depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
 
