@@ -21,22 +21,27 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 | Écran | Touches |
 |---|---|
 | Partout | L / R : changer d'écran. START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
-| K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant) |
+| K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant, intérieur) |
 | DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou mettre le titre en favori une fois le disque ouvert |
 | CARTE | Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
-| BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein, puis journal des trajets |
+| BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein, puis journal des trajets, où X montre la trace sur la carte |
 | RÉGLAGES | Haut / bas, gauche / droite : changer. Voiture, cadrans, jour / nuit, décor, façade, son, GPS, carte |
 
 ## Musique
 
 - **Favoris** : rond sur K7. Ils se retrouvent en haut de DISQUES et dans `favoris.m3u`.
 - **Listes de lecture** : pose un fichier `.m3u` ou `.m3u8` fait sur PC n'importe où sur la carte. Les morceaux sont retrouvés par leur nom si les chemins du PC ne correspondent pas.
+- **Les plus écoutés** : dans DISQUES, tes 50 titres préférés. Un morceau compte après 30 secondes d'écoute.
+- **Reprise par disque** : chaque dossier ou liste retient le morceau et l'endroit où tu l'as quitté (« REPREND 2:31 »).
+- **Paroles** : pose un fichier `.lrc` à côté du morceau, avec le même nom. RÉGLAGES → Paroles : BANDEAU, PLEIN ÉCRAN ou NON.
 - **Fondu** : de 0 à 6 secondes entre deux morceaux (4 au départ).
 - **Égaliseur** : RÉGLAGES → Égaliseur, cinq curseurs de -12 à +12. Ton réglage devient le son PERSO.
 
 ## GPS
 
 - **Voix** : « Dans deux cents mètres, tournez à droite ». RÉGLAGES → Guidage sonore : VOIX, BIPS ou MUET. La musique baisse pendant les phrases.
+- **Bandeau** : distance, sens, nom de la rue et manœuvre d'après. Quand deux virages se suivent de près, la voix enchaîne : « tournez à droite, puis tournez à gauche ».
+- **Zones de danger** : une alerte à l'entrée d'une zone large (600 m de large au moins, 2 km hors agglomération, 4 km sur autoroute). La position exacte des radars n'est ni affichée ni enregistrée dans la carte, car les avertisseurs de radars sont interdits en France. Il faut refaire la carte avec la nouvelle version de l'outil. À couper dans RÉGLAGES.
 - **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, stations-service, parkings, garages.
 - **Étapes** : choisis un lieu pendant un trajet, l'appli propose de l'ajouter en étape. Quatre au maximum, à retirer avec carré dans « Étapes du trajet ».
 - **Trajet** : RAPIDE, COURT ou SANS AUTOROUTE. Ce dernier évite les autoroutes autant que possible, sans les interdire.
@@ -45,7 +50,10 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 ## Ambiance
 
 - **Peinture perso** : trois curseurs (teinte, saturation, luminosité) pour retrouver la couleur de ta carrosserie.
-- **Façade** : FORD, ALU ou NEON. **Ambiance** : STUDIO, REFLETS ou PLUIE, avec essuie-glace.
+- **Façade** : FORD, ALU ou NEON. **Ambiance** : STUDIO, REFLETS, PLUIE, NEIGE ou BROUILLARD.
+- **Lumière** : avec Éclairage sur AUTO, le décor suit l'heure (aube, plein jour, couchant, nuit), et les phares escamotables se lèvent à la tombée de la nuit.
+- **Intérieur** : le compteur suit la vitesse du GPS. Le régime moteur est **estimé** d'après la vitesse ; sans GPS, son aiguille suit la musique.
+- **Écran de veille** : à l'arrêt, sans toucher à rien pendant 2, 5 ou 10 minutes (ou jamais).
 - **Clignotants et feux stop** : ils s'allument avant une manœuvre et au freinage, d'après le GPS.
 - **Plateau tournant** : dans les décors, et automatiquement sur K7 après 30 secondes à l'arrêt ou en pause.
 
@@ -53,6 +61,8 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 
 - **Guidage partout** : la prochaine manœuvre s'affiche sur tous les écrans. En mode BIPS, le son descend pour la gauche et monte pour la droite.
 - **Journal** : les cent derniers trajets faits avec le GPS (date, distance, durée, moyenne, vitesse maxi). `PSP/GAME/PROBE/journal.csv` s'ouvre dans un tableur.
+- **Trace** : chaque trajet est enregistré dans `PSP/GAME/PROBE/traces/`, en GPX. Le fichier s'ouvre sur PC dans la plupart des logiciels de cartes. À couper dans RÉGLAGES → Trace du trajet.
+- **Rappel de pause** : la voix propose une pause après deux heures de conduite, puis toutes les demi-heures. Quinze minutes d'arrêt remettent le compteur à zéro.
 - **Trajet repris** : si tu coupes le contact en route, le guidage et la musique reprennent au démarrage suivant. Le menu GPS garde tes six dernières destinations.
 - **Contact coupé** : quand le chargeur ne donne plus de courant, la musique se met en pause et la PSP s'endort au bout de 30 secondes. Une touche annule. Réglable dans RÉGLAGES → Arrêt contact coupé.
 - **Volume route** : remonte les passages faibles, couverts par le bruit du moteur. À activer dans RÉGLAGES.

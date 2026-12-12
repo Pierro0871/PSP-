@@ -154,9 +154,9 @@ static void scene_profil(void) {                               // les roues tour
     }
     pluie(hor, 92); clip_reset();
 }
-static void scene_plateau(void) {                              // salon de l'auto, 25 vues dessinees pour un demi-tour
+static void scene_plateau(void) {                              // salon de l'auto, 25 vues dessinees pour un demi-tour ; va-et-vient entre les deux trois-quarts, jamais de face ni de dos
     static const Sprite *f[25] = {&spr_tour_00,&spr_tour_01,&spr_tour_02,&spr_tour_03,&spr_tour_04,&spr_tour_05,&spr_tour_06,&spr_tour_07,&spr_tour_08,&spr_tour_09,&spr_tour_10,&spr_tour_11,&spr_tour_12,&spr_tour_13,&spr_tour_14,&spr_tour_15,&spr_tour_16,&spr_tour_17,&spr_tour_18,&spr_tour_19,&spr_tour_20,&spr_tour_21,&spr_tour_22,&spr_tour_23,&spr_tour_24};
-    const int cx = 120, cy = 63; float v = 11.5f + 8.5f * sinf(T * .0105f), a = v * .1309f; int k = v + .5f;      // va-et-vient entre les deux trois-quarts, jamais de face ni de dos studio(50, 92); clip_set(0, 11, SW, 92);
+    const int cx = 120, cy = 63; float v = 11.5f + 8.5f * sinf(T * .0105f), a = v * .1309f; int k = v + .5f; studio(50, 92); clip_set(0, 11, SW, 92);
     for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j + 4, K); }
     for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j, isnight ? N(1) : N(4)); if (w > 8) hline(cx - w + 6, cx + w - 6, cy + j, isnight ? N(2) : N(6)); }
     for (int i = 0; i < 24; i++) { float q = a + i * .2618f; px(cx + cosf(q) * 81, cy + sinf(q) * 17, isnight ? Y(5) : N(1)); if (!(i % 6)) line(cx + cosf(q) * 70, cy + sinf(q) * 14.5f, cx + cosf(q) * 78, cy + sinf(q) * 16.4f, 1, isnight ? Y(6) : A(5)); }   // reperes qui tournent avec la voiture
