@@ -42,6 +42,7 @@ static unsigned long long played; static double pow_sum; static long pow_n; stat
 int sceAudioOutputPannedBlocking(int c, int l, int r, void *b) {
     if (raz) { pow_sum = 0; pow_n = 0; peak_out = 0; vides = 0; raz = 0; }
     short *s = b; double bl = 0; for (int i = 0; i < 2048; i++) { bl += (double)s[i] * s[i]; pow_sum += (double)s[i] * s[i]; if (abs(s[i]) > peak_out) peak_out = abs(s[i]); } pow_n += 2048; bl = sqrt(bl / 2048); if (bl < min_bloc) min_bloc = bl; if (bl < 1) vides++;
+    if (pcm >= 0) pwrite(pcm, s, 4096, played * 4);
     played += 1024; while (played * 1000000 / 44100 > us) usleep(300); if (played * 1000000 / 44100 + 200000 < us) played = us * 44100 / 1000000; return 0;
 }
 int sceIoOpen(const char *p, int f, int m) { return open(path(p), (f & 2 ? O_WRONLY : O_RDONLY) | (f & 0x200 ? O_CREAT : 0) | (f & 0x400 ? O_TRUNC : 0), 0666); }
@@ -64,10 +65,12 @@ int sceUsbGpsGetData(SceUsbGpsPositionData *p, SceUsbGpsSatelliteData *s) {
     sceRtcGetCurrentClockLocalTime(&p->datetime); p->quality = p->mode = gfix; p->latitude = glat; p->longitude = glon; p->speed = gkmh; p->course = gcap; p->altitude = 35; p->hdop = 1;
     s->num_sv_view = 9; for (int i = 0; i < 9; i++) { s->sv_view[i].id = i * 3 + 1; s->sv_view[i].snr = 25 + i * 2; s->sv_view[i].used = gfix && i < 7; } return 0;
 }
+static FILE *film; static int pcm = -1;
 static const unsigned int *clut; static const unsigned char *tex; static char want[64]; static volatile int saved;
 void sceGuClutLoad(int n, const void *p) { clut = p; } void sceGuTexImage(int l, int w, int h, int s, const void *p) { tex = p; } void *sceGuGetMemory(int n) { static double m[2048]; return m; }
 void sceGuSwapBuffers(void) {
     if (want[0] && !saved) { char b[120]; snprintf(b, sizeof b, "images/%s.ppm", want); FILE *f = fopen(b, "wb"); fprintf(f, "P6 240 136 255\n"); for (int y = 0; y < 136; y++) for (int x = 0; x < 240; x++) fwrite(&clut[tex[y * 256 + x]], 1, 3, f); fclose(f); saved = 1; }
+    if (film && frames & 1) { static unsigned char im[240 * 136 * 3]; for (int y = 0, k = 0; y < 136; y++) for (int x = 0; x < 240; x++, k += 3) memcpy(im + k, &clut[tex[y * 256 + x]], 3); fwrite(im, 1, sizeof im, film); }
     us += 16667; frames++; usleep(16667 / VITE - 400);
 }
 
@@ -221,7 +224,8 @@ static void essai5(void) {                                     // trace, zones, 
     // ecran de veille
     cfg.ecran = 1; attend(123); photo("59_ecran"); cfg.night = 1; attend(1.2f); photo("59_ecran_nuit"); cfg.night = 0; appui(O); attend(.1f); photo("60_retour"); cfg.ecran = 2;
 }
-static void *scenario(void *a) { (depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
+#include "film.h"
+static void *scenario(void *a) { (depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
 
 static void ancien(void) {                                     // fichier ecrit par la version precedente (936 octets, sans les ajouts)
     Config c; memset(&c, 0, sizeof c); c.theme = 1; c.repeat = 1; c.autoplay = 1; c.gps = 1; c.mode7 = 1; c.alert = 1; c.beep = 1; c.zoom = 2; c.odo = 60000; c.nfav = 1;
@@ -230,5 +234,6 @@ static void ancien(void) {                                     // fichier ecrit 
 int main(int argc, char **argv) {
     char *av[2] = {"ms0:/PSP/GAME/PROBE/EBOOT.PBP", 0}; pthread_t t; depart = atoi(argv[1]); snprintf(root, sizeof root, "%s", argv[2]); if (depart == 1) ancien();
     if (depart == 3) gfix = 0;
-    pthread_create(&t, 0, scenario, 0); psp_main(1, av); pthread_join(t, 0); printf("essai %d : %d / %d\n", depart, total - bad, total); fflush(stdout); _exit(bad != 0);
+    if (depart == 6) { film = popen(getenv("FILM"), "w"); pcm = open("film.pcm", O_RDWR | O_CREAT | O_TRUNC, 0666); }
+    pthread_create(&t, 0, scenario, 0); psp_main(1, av); pthread_join(t, 0); printf("essai %d : %d / %d\n", depart, total - bad, total); fflush(stdout); if (film) pclose(film); _exit(bad != 0);
 }

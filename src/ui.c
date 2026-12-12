@@ -98,8 +98,8 @@ static void pluie(int hor, int bot) {                          // pluie, neige o
         static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
         static float s1[SW], c1[SW], s2[SW], c2[SW]; static int init; if (!init) { init = 1; for (int x = 0; x < SW; x++) { s1[x] = sinf(x * .023f); c1[x] = cosf(x * .023f); s2[x] = sinf(x * .051f); c2[x] = cosf(x * .051f); } }
         for (int y = 11; y < bot; y++) {
-            float p = T * .011f + y * .05f, q = y * .11f - T * .017f, a = cosf(p) * 2.6f, b = sinf(p) * 2.6f, c = cosf(q) * 1.7f, d = sinf(q) * 1.7f, e = 2.5f + 6.5f * (y - 11) / (bot - 11);
-            for (int x = 0; x < SW; x++) { float v = e + s1[x] * a + c1[x] * b + s2[x] * c + c2[x] * d; if (v > 11) v = 11; if (v > bay[y & 3][x & 3]) px(x, y, isnight ? N(2) : W(6)); }
+            float p = T * .011f + y * .05f, q = y * .11f - T * .017f, a = cosf(p) * 2.6f, b = sinf(p) * 2.6f, c = cosf(q) * 1.7f, d = sinf(q) * 1.7f, e = 1.2f + 4.4f * (y - 11) / (bot - 11);
+            for (int x = 0; x < SW; x++) { float v = e + s1[x] * a + c1[x] * b + s2[x] * c + c2[x] * d; if (v > 8) v = 8; if (v > bay[y & 3][x & 3]) px(x, y, isnight ? N(2) : W(6)); }
         }
     }
     if (cfg.meteo != 2) return;
@@ -215,17 +215,18 @@ static void scene_interieur(float dt) {
     ScePspDateTime t; sceRtcGetCurrentClockLocalTime(&t); sprintf(b, "%02d:%02d", t.hour, t.minute); rect(192, 49, 25, 9, K); text3(195, 51, b, A(6));
     rect(128, 62, 91, 19, K); rect(129, 63, 89, 17, N(2)); rect(131, 65, 85, 9, L_BG); text8_fit(132, 66, 83, ntracks ? now.title : "PROBE 16V", L_HOT, T); for (int i = 0; i < 8; i++) rect(131 + i * 11, 76, 8, 3, i == 0 && !au_paused ? A(5) : N(4));
     rect(128, 84, 91, 8, K); for (int i = 0; i < 3; i++) { int x = 143 + i * 30; circle(x, 90, 6, N(3)); circle(x, 90, 4, N(1)); line(x, 90, x + i * 2 - 2, 86, 1, N(6)); }                                  // ventilation
-    for (int i = 0; i <= 64; i++) { float a = 3.14159f + i * 3.14159f / 64; circle(66 + cosf(a) * 60, 104 + sinf(a) * 60, 2, K); }
-    for (int i = 0; i <= 64; i++) { float a = 3.14159f + i * 3.14159f / 64; px(66 + cosf(a) * 61, 104 + sinf(a) * 61, N(4)); }
-    for (int s = 0; s < 2; s++) { float a = (s ? -.16f : 3.30f) + br; line(66, 100, 66 + cosf(a) * 58, 104 + sinf(a) * 58, 5, K); line(66, 99, 66 + cosf(a) * 56, 103 + sinf(a) * 56, 1, N(3)); }            // branches
-    circle(66, 103, 16, K); circle(66, 104, 15, N(2)); clip_reset();
+    for (int i = 0; i <= 64; i++) { float a = 3.14159f + i * 3.14159f / 64; circle(66 + cosf(a) * 60, 104 + sinf(a) * 60, 3, K); }
+    for (int i = 0; i <= 64; i++) { float a = 3.14159f + i * 3.14159f / 64; circle(66 + cosf(a) * 60, 104 + sinf(a) * 60, 2, N(3)); }
+    for (int i = 0; i <= 64; i++) { float a = 3.14159f + i * 3.14159f / 64; px(66 + cosf(a) * 61, 104 + sinf(a) * 61, N(5)); }
+    for (int s = 0; s < 2; s++) { float a = (s ? -.16f : 3.30f) + br; line(66, 100, 66 + cosf(a) * 58, 104 + sinf(a) * 58, 7, K); line(66, 100, 66 + cosf(a) * 57, 104 + sinf(a) * 57, 5, N(2)); line(66, 98, 66 + cosf(a) * 56, 102 + sinf(a) * 56, 1, N(4)); }            // branches
+    circle(66, 104, 19, K); circle(66, 104, 18, N(3)); circle(66, 105, 16, N(2)); clip_reset();
 }
 static void scr_ecran(float dt) {                               // ecran de veille : la Probe roule de nuit sous une grande horloge
     static const Sprite *fr[3] = {&spr_coten_0, &spr_coten_1, &spr_coten_2}; static const char *mo[12] = {"JANVIER", "FEVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOUT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DECEMBRE"};
     static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}; static float av; av += dt * 60; if (av > 96000) av -= 96000; char b[64]; ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
     rect(0, 0, SW, SH, K); for (int i = 0; i < 44; i++) { unsigned int q = (i + 1) * 2654435761u; q ^= q >> 13; px((q % 240 + (int)(av * .04f)) % 240, (q >> 9) % 74, (q >> 20) % 7 == 0 && T / 24 % 5 == i % 5 ? N(7) : i % 3 ? N(3) : N(5)); }
     for (int x = 0; x < SW; x++) { float p = x - av * .12f, r = x - av * .3f; int h = 30 + sinf(p * .021f) * 9 + sinf(p * .047f) * 4, k = 17 + sinf(r * .034f) * 6 + sinf(r * .083f) * 2; rect(x, 124 - h, 1, h - k, N(0)); rect(x, 124 - k, 1, k, N(1)); }   // collines
-    for (int i = 0; i < 3; i++) { int x = (int)(i * 110 + av * 2.2f) % 330 - 20; rect(x, 106, 3, 18, N(5)); rect(x, 109, 3, 3, R(6)); }                  // balises du bas-cote
+    for (int i = 0; i < 3; i++) { int x = (int)(i * 110 + av * 2.2f) % 330 - 20; rect(x, 102, 3, 18, N(5)); rect(x, 105, 3, 3, R(6)); }                  // balises du bas-cote
     rect(0, 124, SW, 12, K); hline(0, SW - 1, 124, N(2));
     int y = 127 - spr_coten_0.h, lx = 32 + PHARE_COTE0X, ly = y + PHARE_COTE0Y; glow(200, y + 36, 14, R(5), 7); spr(fr[(int)(av * .5f) % 3], 32, y);
     for (int x = 0; x < lx; x++) { int s = lx - x; for (int j = ly - 1 - s / 9; j < ly + 2 + s * 5 / 9 && j < 126; j++) if (2 + x * 8 / lx > bay[j & 3][x & 3]) px(x, j, Y(6)); } glow(lx, ly, 7, Y(7), 7);
@@ -501,7 +502,7 @@ static void draw_trace(const View *v) {
         Node *f = &trace[a], *t = &trace[i]; float dx = abs(t->x - f->x), dy = abs(t->y - f->y); if (dx < pas && dy < pas && i < trace_n - 1) continue; a = i;
         if (dx * mpu > 1500 || dy * mpu > 1500) continue;      // trou : GPS perdu ou tunnel
         if ((abs(t->x - v->cx) > lim && abs(f->x - v->cx) > lim) || (abs(t->y - v->cy) > lim && abs(f->y - v->cy) > lim)) continue;
-        map_line(v, f->x, f->y, t->x, t->y, 1, p ? 2 : 4, p ? Y(6) : K);
+        map_line(v, f->x, f->y, t->x, t->y, 1, p ? 3 : 5, p ? M_ROUTE : K);
     }
     if (map_point(v, trace[0].x, trace[0].y, &sx, &sy)) { circle(sx, sy, 3, K); circle(sx, sy, 2, G(6)); }
     if (map_point(v, trace[trace_n - 1].x, trace[trace_n - 1].y, &sx, &sy)) spr_tint(&spr_ic_flag, sx - 1, sy - 10, N(7), R(5), 0, 1); clip_reset();
@@ -510,7 +511,7 @@ static void draw_zones(const View *v) {                        // contour de la 
     if (!cfg.zones) return; float mpu = world_mpu(v->cy), vue = 260 * v->mpp; if (v->mpp > 30) return; clip_set(0, 11, SW, SH - 12);
     for (int i = 0; i < map_nzones; i++) {
         Zone *z = &map_zones[i]; if (dist_m(v->cx, v->cy, z->x, z->y) > vue + z->r) continue; float r = z->r / mpu;
-        for (int k = 0; k < 40; k += 2) { float a = k * .15708f, b = a + .15708f; map_line(v, z->x + cosf(a) * r, z->y + sinf(a) * r, z->x + cosf(b) * r, z->y + sinf(b) * r, 1, 2, R(5)); }
+        for (int k = 0; k < 96; k += 2) { float a = k * .06545f, b = a + .06545f; map_line(v, z->x + cosf(a) * r, z->y + sinf(a) * r, z->x + cosf(b) * r, z->y + sinf(b) * r, 1, 2, R(5)); }
     }
     clip_reset();
 }
@@ -523,7 +524,7 @@ static void route_tick(float dt) {                             // zones de dange
     }
     if (++cpt % 60 == 0) { t = jr_now(); if (der && (t - der > 15 || t < der)) route_s = arret = 0; der = t; }                     // la console a dormi : la pause est faite
     if (gps.state == GPS_FIX && car_kmh > 5) { route_s += dt; arret = 0; } else if ((arret += dt) > 900) route_s = 0;
-    if (cfg.pause && route_s >= 7200 && car_kmh > 5) { route_s = 5400; dire(V_PAUSE, -1, 1); ui_toast("Pense \xe0 faire une pause", "PLUS DE DEUX HEURES DE ROUTE"); }            // puis toutes les demi-heures
+    if (cfg.pause && route_s >= 7200 && car_kmh > 5) { route_s = 5400; dire(V_PAUSE, -1, 1); ui_toast("Fais une pause", "PLUS DE DEUX HEURES DE ROUTE"); }            // puis toutes les demi-heures
 }
 static void zone_badge(int x, int y) {
     if (!zone_ici) return; panel(x, y, 74, 12, T / 20 & 1 ? R(3) : R(2)); for (int i = 0; i < 4; i++) hline(x + 7 - i, x + 7 + i, y + 3 + i * 2, Y(6)), hline(x + 7 - i, x + 7 + i, y + 4 + i * 2 - (i == 3), Y(6)); rect(x + 7, y + 5, 1, 2, K); px(x + 7, y + 8, K); text3(x + 15, y + 4, "ZONE DE DANGER", N(7));
@@ -810,13 +811,14 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
         int m = 24 * z; sprintf(b, m < 1000 ? "%d M" : "%d KM", m < 1000 ? m : m / 1000);
         hline(SW - 28, SW - 4, SH - 4, N(5)); text3(SW - 4 - w3(b), SH - 10, b, N(4));
     }
-    if (trace) { panel(3, 14, 184, 18, N(1)); text8(8, 19, trace_nom, Y(6)); rect(SW - 49, 54, 46, 10, N(0)); text3(SW - 46, 57, "O FERMER", N(6)); } else guidance(h2);
+    if (trace) { panel(3, 14, 184, 18, N(1)); text8(8, 19, trace_nom, Y(6)); panel(SW - 49, 14, 46, 18, N(1)); text3(SW - 42, 21, "O FERMER", N(6)); } else guidance(h2);
     zone_badge(3, trace ? 34 : rt_state == RT_OK ? 58 : rt_state == RT_NONE ? 14 : 34);
     if (!map_ok) { panel(20, 50, 200, 40, N(1)); text8(30, 56, "Aucune carte", Y(6)); text3(30, 68, "CREE-LA SUR PC : TOOLS/MAKE_MAP.PY", N(6)); text3(30, 76, "PUIS COPIE-LA DANS PROBE/MAPS/", N(6)); }
-    int al = limit && car_kmh > limit + 3;
+    int al = limit && car_kmh > limit + 3; if (trace) goto menus;
     panel(SW - 49, 14, 46, 24, N(0)); sprintf(b, "%3d", (int)(car_kmh + .5f)); seg7(SW - 46, 18, 10, 16, 2, b, al ? R(6) : L_HOT, N(1)); text3(SW - 9, 20, "K", N(4)); text3(SW - 9, 27, "H", N(4));
     if (limit) limit_sign(SW - 13, 49, limit, al);
 
+menus:
     if (menu) { dither(0, 11, SW, SH - 11, K); scr_menu(hit, rep); }
     else if (ask) {
         confirm_t--; panel(34, 60, 172, 26, N(1)); text8(42, 65, "Couper le guidage ?", N(7)); text3(42, 77, "X OUI     O NON", Y(6));
@@ -1060,7 +1062,7 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     if (veille && hit & ~B_START) { veille = 0; hit = rep = held = 0; }
     else if (hit & B_SEL && scr != S_K7) { veille = 1; hit = rep = held = 0; }
     T++; gfx_t = T; spectrum(); cover_tick(); fps += (1 / (dt > .001f ? dt : .001f) - fps) * .05f;
-    if (T % 64 == 1 && isnight != ui_is_night()) { isnight = ui_is_night(); gfx_set_look(cfg.theme, cfg.car, isnight); }   // feux et couleurs changent ensemble
+    static int lum; if (T % 64 == 1) { int n = ui_is_night(); if (n != isnight || moment != lum) { isnight = n; lum = moment; gfx_set_look(cfg.theme, cfg.car, isnight); } }   // feux et couleurs changent ensemble
     if (hit & (B_L | B_R)) { if (scr == S_SET) cfg_save(); scr = (scr + (hit & B_R ? 1 : NSCREEN - 1)) % NSCREEN; hit = rep = held = 0; }
     if (hit & B_START) au_toggle();
     if (alt > 0) alt--;
