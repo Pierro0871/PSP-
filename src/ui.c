@@ -410,7 +410,7 @@ static void draw_probe(int sx, int sy, float dt) {              // vue de 3/4 de
     static const Sprite *f[2][3] = {{&spr_carte_0, &spr_carte_1, &spr_carte_2}, {&spr_carten_0, &spr_carten_1, &spr_carten_2}}; static float lacet;
     float d = car_kmh > 3 ? fmodf(gps.course - car_hdg + 900, 360) - 180 : 0; lacet += (d - lacet) * (dt * 8 > 1 ? 1 : dt * 8);
     float a = fabsf(lacet); int k = a < 6 ? 0 : a < 20 ? 1 : 2, x = sx - 26, y = sy - 25;
-    if (isnight) { glow(sx - 9, sy + 8, 10, R(5), 6); glow(sx + 9, sy + 8, 10, R(5), 6); }
+    if (isnight) { static const signed char dx[3] = {0, -6, -14}, dy[3] = {8, 7, 4}; int gx = sx + (lacet < 0 ? -dx[k] : dx[k]); glow(gx - 9, sy + dy[k], 10, R(5), 6); glow(gx + 9, sy + dy[k], 10, R(5), 6); }   // halo des feux, il suit l'arriere
     if (lacet < 0) spr_flip(f[isnight][k], x, y); else spr(f[isnight][k], x, y);
 }
 static void draw_car(int sx, int sy, float deg, int tilt) {
@@ -691,7 +691,7 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     if (veille && hit & ~B_START) { veille = 0; hit = rep = held = 0; }
     else if (hit & B_SEL && scr != S_K7) { veille = 1; hit = rep = held = 0; }
     T++; gfx_t = T; spectrum(); cover_tick(); fps += (1 / (dt > .001f ? dt : .001f) - fps) * .05f;
-    if (T % 64 == 1) isnight = ui_is_night();
+    if (T % 64 == 1 && isnight != ui_is_night()) { isnight = ui_is_night(); gfx_set_look(cfg.theme, cfg.car, isnight); }   // feux et couleurs changent ensemble
     if (hit & (B_L | B_R)) { if (scr == S_SET) cfg_save(); scr = (scr + (hit & B_R ? 1 : NSCREEN - 1)) % NSCREEN; hit = rep = held = 0; }
     if (hit & B_START) au_toggle();
     if (alt > 0) alt--;
