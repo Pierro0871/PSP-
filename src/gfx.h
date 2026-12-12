@@ -16,7 +16,7 @@
 #define G(i) (72 + (i))
 #define T(i) (80 + (i))
 #define C(i) (88 + (i))
-#define W(i) (120 + (i))                        // paysage
+#define W(i) (120 + (i))                        // arbres de la carte, fond studio
 enum { M_LAND = 96, M_WATER, M_WOOD, M_PARK, M_CASE, M_MINOR, M_TERT, M_SEC, M_PRIM, M_TRUNK, M_MOTOR, M_RAIL,
        M_ROUTE, M_ROUTE2, M_GRID, M_LABEL, M_WAVE = 117, M_LINE, M_FOAM };
 extern int gfx_t;                               // compteur d'images (vagues, scintillements)
@@ -42,7 +42,6 @@ void dither(int x, int y, int w, int h, int c);   // damier
 void circle(int cx, int cy, int r, int c);        // disque plein
 void spr(const Sprite *s, int x, int y);
 void spr_scaled(const Sprite *s, int cx, int by, float sc);   // ancre : bas-centre
-void layer(const Sprite *s, int y, int off);                  // bande de decor en boucle (240 px)
 void glow(int cx, int cy, int r, int c, int force);           // halo trame
 void spr_tint(const Sprite *s, int x, int y, int c1, int c2, int flip, int scale);
 void panel(int x, int y, int w, int h, int base);             // cadre biseaute
