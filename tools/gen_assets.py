@@ -234,6 +234,7 @@ def main():
     for i in range(3):
         for n, l in (('cote', 0), ('coten', 1)): SPR[f'{n}_{i}'] = probe3d.shoot(Spr, 0, 35, 176, 68, 58, dist=14, cam=1.2, up=l, lit=bool(l), rot=-i * 40)
     SPR['car_rear'] = probe3d.shoot(Spr, -90, 28, 96, 64, 48, dist=7, cam=.95)
+    for x in (64, 69): SPR['car_rear'].d.rectangle((x, 36, x + 3, 39), fill=N(5)); SPR['car_rear'].d.rectangle((x + 1, 37, x + 2, 38), fill=K)     # double echappement
     SPR.update({'palm': palm(), 'sign': sign(), 'lamp': lamp(), 'skyline': skyline(), 'hills': hills()})
     out = ['/* Genere par tools/gen_assets.py - ne pas modifier */', '#pragma once', 'typedef struct { short w, h; const unsigned char *px; } Sprite;']
     out.append('static const unsigned char font8[256][8] = {' + ','.join('{' + ','.join(map(str, g)) + '}' for g in FONT) + '};')

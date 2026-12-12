@@ -47,7 +47,7 @@ def solid(x, y, z, up):
     b = np.maximum(body(x, y, z), arch(x, y, z)); f = np.minimum(np.minimum(b, cabin(x, y, z)), np.minimum(wheel(x, y, z), mirror(x, y, z)))
     return np.minimum(f, pods(x, y, z, up)) if up > 0 else f
 
-def paint(x, y, z, n, up, lit, rot, lum, px):
+def paint(x, y, z, n, up, lit, rot, lum, px, txt):
     """couleur de chaque point : d'abord la tole eclairee, puis les details poses dessus. px = taille d'un pixel en metres"""
     a = np.abs(y); left = np.ones_like(x, bool)
     flank = np.clip((np.abs(n[1]) - .55) * 3, 0, 1) * (z < .93)      # flancs : le ciel se reflete en haut, la route en bas
@@ -77,7 +77,7 @@ def paint(x, y, z, n, up, lit, rot, lum, px):
     lo_, hi_l = .470 + .012 * a, .548 - .03 * np.maximum(0, a - .45)
     slot = fr & (z > lo_) & (z < hi_l) & (n[0] < -.1); put(slot & (a < .50), K); put(slot & (a >= .40) & (a < .74), N(6)); put(slot & (a >= .40) & (a < .74) & (z > .525), N(7)); put(slot & (a >= .74) & (x < .42), Y(5))
     put(fr & (z > .245) & (z < .335 - .05 * np.maximum(0, a - .40)) & (a > .06) & (a < .54) & (n[0] < -.3), K); put(fr & (z > .27) & (z < .315) & (a > .42) & (a < .52) & (n[0] < -.3), N(5))
-    put(fr & (a < .27) & (z > .375) & (z < .495) & (n[0] < -.3), K); put(fr & (a < .25) & (z > .39) & (z < .48) & (n[0] < -.3), N(7)); put(fr & (a < .20) & (np.abs(z - .435) < .018) & (np.mod(y * 11, 1) < .62) & (n[0] < -.3), N(1))
+    put(fr & (a < .27) & (z > .375) & (z < .495) & (n[0] < -.3), K); put(fr & (a < .25) & (z > .39) & (z < .48) & (n[0] < -.3), N(7)); put(txt & fr & (a < .20) & (np.abs(z - .435) < .018) & (np.mod(y * 11, 1) < .62) & (n[0] < -.3), N(1))
     put(fr & (np.hypot(y / 2.1, z - .632) < .026) & (n[0] < -.2), CH(5), True)
     # poupe
     wrap = (x > 3.98) & (a > .55) & (z > .735 - .03 * (x > 4.2)) & (z < np.interp(x, [3.98, 4.15, 4.40], [.75, .815, .868]))
@@ -86,9 +86,9 @@ def paint(x, y, z, n, up, lit, rot, lum, px):
     put(L & (a < .205), R(3)); put(L & (a < .205) & (z > .815), R(4)); put(L & (a > .25) & (a < .345), N(5)); put(L & (a > .25) & (a < .345) & (z > .80), N(6)); put(L & (a >= .345) & (a < .61), R(4)); put(L & (a >= .345) & (a < .61) & (z > .815), R(5)); put(L & (a > .635), Y(4)); put(L & (a > .635) & (z > .79), Y(5))
     rr = re & (n[0] > .3); put(re & (np.abs(z - .665) < t * .7) & (n[0] > .1), C(1), True)
     put(rr & (np.abs(z - .585) < .022) & (a < .70), C(3)); put(rr & (a < .36) & (z > .325) & (z < .50), C(1)); put(rr & (a < .275) & (z > .352) & (z < .482), K); put(rr & (a < .26) & (z > .365) & (z < .470), Y(6))
-    put(rr & (y > -.26) & (y < -.215) & (z > .365) & (z < .470), CH(5)); put(rr & (y > -.18) & (y < .24) & (np.abs(z - .418) < .024) & (np.mod(y * 12, 1) < .62), N(1))
+    put(rr & (y > -.26) & (y < -.215) & (z > .365) & (z < .470), CH(5)); put(txt & rr & (y > -.18) & (y < .24) & (np.abs(z - .418) < .024) & (np.mod(y * 12, 1) < .62), N(1))
     put(rr & (y < -.30) & (y > -.62) & (np.abs(z - .690) < .016) & (np.mod(y * 19, 1) < .55), N(6), True); put(rr & (np.hypot((y - .56) / 2.2, z - .690) < .020), CH(5), True)
-    put(rr & (a < .42) & (z < .285), K); put(rr & (np.hypot(np.abs(y - .52) - .075, z - .312) < .062) & (y > .3), N(5)); put(rr & (np.hypot(np.abs(y - .52) - .075, z - .312) < .032) & (y > .3), K)
+    put(rr & (a < .42) & (z < .285), K)
     # vitrages
     ws = isG & (n[0] < -.28) & (x < 2.6); ha = isG & (n[0] > .25) & (x > 2.9); sd = isG & ~ws & ~ha & (np.abs(n[1]) > .55)
     def glass(m, s):                                                 # reflets en biais
@@ -134,7 +134,7 @@ def shoot(Spr, az, S, w, h, base, dist=10., cam=1.75, up=0, lit=False, rot=0, ss
         q, r = list(p), list(p); q[i] = p[i] + .012; r[i] = p[i] - .012; g.append(solid(*q, up) - solid(*r, up))
     n = np.array(g); n /= np.linalg.norm(n, axis=0) + 1e-9
     lv = -rgt * .30 - fwd * .45; l = np.array([lv[0], lv[1], .84]); l /= np.linalg.norm(l); lum = .22 + .80 * np.maximum(0, (n * l[:, None]).sum(0))
-    col, fine = paint(*p, n, up, lit, rot, lum, 1 / S)
+    col, fine = paint(*p, n, up, lit, rot, lum, 1 / S, abs(az) == 90)
     full = np.zeros(u.shape, int); full[ok] = col; ff = np.zeros(u.shape, bool); ff[ok] = fine; spr = Spr(w, h)
     for j in range(h):
         for i in range(w):
