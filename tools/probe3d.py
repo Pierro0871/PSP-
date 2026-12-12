@@ -12,7 +12,7 @@ R = lambda i: 64 + i
 T = lambda i: 80 + i
 C = lambda i: 88 + i
 LEN, HW = 4.54, .885
-XF, XR, RW, RA, RJ = .91, 3.68, .325, .385, .235                    # essieux, rayons : pneu, passage de roue, jante
+XF, XR, RW, RA, RJ = .91, 3.68, .325, .362, .232                    # essieux, rayons : pneu, passage de roue, jante
 DECK = ([0, .05, .18, .46, .75, 1.03, 1.30, 1.60, 2.86, 3.70, 4.0, 4.30, 4.54], [.56, .62, .70, .79, .855, .895, .91, .905, .93, .965, .985, .965, .93])
 ROOF = ([.9, 1.22, 1.30, 1.59, 1.87, 2.09, 2.30, 2.58, 2.86, 3.14, 3.42, 3.70, 3.99, 4.10, 4.4], [.5, .86, .915, 1.07, 1.21, 1.285, 1.315, 1.325, 1.32, 1.29, 1.20, 1.10, .985, .93, .5])
 I = lambda v, t: np.interp(v, *t)
@@ -22,7 +22,7 @@ def body(x, y, z):
     a = np.abs(y); w = HW * I(x, ([0, 1, 2.2, 3.6, 4.54], [.965, .995, 1, 1, .955]))
     side = a - w * I(z, ([.15, .30, .46, .60, .74, .95], [.955, .98, 1, .998, .985, .90]))       # flanc galbe
     u = np.minimum(a / HW, 1.1)
-    top = (z - (I(x, DECK) - .075 * u ** 3 * I(x, ([0, .6, 1.6, 3.4, 4.5], [1, 1.3, .5, .4, 1])))) * .95
+    top = (z - (I(x, DECK) - .075 * u ** 3 * I(x, ([0, .6, 1.4, 1.7, 3.5, 4.0, 4.5], [1, 1.3, .5, .12, .12, .15, 1])))) * .95
     nose = I(z, ([.15, .24, .36, .50, .58, .70, .95], [.13, .05, .015, 0, .03, .15, .9])) + .50 * u ** 3.0 - x
     tail = x - (I(z, ([.15, .30, .42, .56, .655, .675, .88, .95], [4.38, 4.50, 4.54, 4.53, 4.50, 4.46, 4.43, 4.41])) - .30 * u ** 4.5)
     return smax(smax(smax(smax(side, top, .06), nose, .05), tail, .04), I(x, ([0, .5, 4.1, 4.54], [.20, .165, .165, .25])) - z, .02)
@@ -37,7 +37,7 @@ def arch(x, y, z):
 def wheel(x, y, z):
     a = np.abs(y); d = np.minimum(np.hypot(x - XF, z - RW), np.hypot(x - XR, z - RW)); return np.maximum(d - RW, np.abs(a - .735) - .115)
 
-def mirror(x, y, z): return (np.sqrt(((x - 1.83) / .085) ** 2 + ((np.abs(y) - .95) / .12) ** 2 + ((z - .985) / .062) ** 2) - 1) * .06
+def mirror(x, y, z): return (np.sqrt(((x - 1.83) / .085) ** 2 + ((np.abs(y) - .90) / .14) ** 2 + ((z - .985) / .062) ** 2) - 1) * .06
 
 def pods(x, y, z, up):                                               # phares escamotables
     h = I(x, DECK) - .035 + .135 * up - (x - .42) * .28 * up
@@ -50,7 +50,10 @@ def solid(x, y, z, up):
 def paint(x, y, z, n, up, lit, rot, lum, px):
     """couleur de chaque point : d'abord la tole eclairee, puis les details poses dessus. px = taille d'un pixel en metres"""
     a = np.abs(y); left = np.ones_like(x, bool)
-    q = np.digitize(lum, (.30, .50, .74, .93)); c = np.choose(q, [C(2), C(3), C(4), C(5), C(6)])
+    flank = np.clip((np.abs(n[1]) - .55) * 3, 0, 1) * (z < .93)      # flancs : le ciel se reflete en haut, la route en bas
+    lum = lum + flank * np.interp(z, [.16, .24, .30, .425, .44, .58, .69, .71, .80, .90], [-.30, -.22, -.14, -.10, .10, .02, -.04, .08, .16, .24])
+    lum = np.where((n[2] > .6) & (x > .2) & (x < 1.5) & (z < .95), lum - np.interp(x + .25 * a, [.5, .9, 1.35], [0, .07, .16]) - .05 * (a < .30), lum)   # capot : creux central, reflet du pare-brise
+    q = np.digitize(lum, (.22, .40, .60, .86, 1.005)); c = np.choose(q, [C(1), C(2), C(3), C(4), C(5), C(6)])
     hi = np.zeros_like(left)                                         # details fins a proteger a la reduction
     def put(m, v, fine=False):
         nonlocal c, hi
@@ -60,45 +63,54 @@ def paint(x, y, z, n, up, lit, rot, lum, px):
     isW = W <= least + e; isM = (M <= least + e) & ~isW; isP = (P <= least + e) & ~isW; isG = (G <= least + e) & ~isW & ~isM & ~isP; isB = ~(isW | isG | isM | isP)
     side = isB & (np.abs(n[1]) > .6); fr = isB & (x < .75); re = isB & (x > 4.02); t = max(px * .62, .011)
     # flancs
-    put(side & (np.abs(z - .70) < t * .8) & (x > 1.5) & (x < 3.35), C(2), True)
-    put(side & (np.abs(z - .435) < t * .8) & (x > XF + RA) & (x < XR - RA), C(5), True)
+    put(side & (np.abs(z - .70) < t * .7) & (x > 1.5) & (x < 3.30), C(2), True)
+    put(side & (np.abs(z - .435) < t * .6) & (x > XF + RA) & (x < XR - RA), C(5), True)
     rear_door = np.interp(z, [.25, .34, .45, .70, .92], [2.76, 2.85, 2.90, 2.92, 2.86])
-    put(side & (np.abs(x - np.interp(z, [.25, .7, .92], [1.53, 1.49, 1.60])) < t) & (z > .25), C(1), True); put(side & (np.abs(x - rear_door) < t) & (z > .25), C(1), True)
+    put(side & (np.abs(x - np.interp(z, [.25, .7, .92], [1.53, 1.49, 1.60])) < t) & (z > .25), C(2), True); put(side & (np.abs(x - rear_door) < t) & (z > .25), C(2), True)
     put(side & (np.abs(z - .25) < t * .7) & (x > 1.53) & (x < 2.78), C(1), True)
-    put(side & (np.abs(x - 2.90) < .05) & (np.abs(z - .80) < .035), K, True); put(side & (np.abs(x - 1.37) < .055) & (np.abs(z - .63) < .025), Y(5), True)
+    put(side & (((x - 2.96) / .075) ** 2 + ((z - .80) / .05) ** 2 < 1), C(5), True); put(side & (np.abs(x - 2.935) < .02) & (np.abs(z - .80) < .035), C(0), True); put(side & (np.abs(np.maximum(np.abs(x - 3.92) / .085, np.abs(z - .79) / .075) - 1) < t / .12) & (x > 3.8), C(3), True); put(side & (np.abs(x - 1.37) < .05) & (np.abs(z - .63) < .018), Y(5), True)
     # capot
     hood = isB & (n[2] > .6) & (x < 1.5) & (x > .22)
     put(hood & (np.abs(a - (.70 - .10 * (x - .3))) < t * .6) & (x > .78), C(3), True)
     if up <= 0: put(hood & (np.maximum(np.abs(a - .56) / .155, np.abs(x - .60) / .18) < 1) & (np.maximum(np.abs(a - .56) / .155, np.abs(x - .60) / .18) > 1 - t / .12), C(3), True)
     # face avant
-    slot = fr & (z > .455) & (z < .545) & (n[0] < -.1)
-    put(slot & (a < .46), K); put(slot & (a >= .40) & (a < .72), N(6)); put(slot & (a >= .72) & (x < .52), Y(5))
-    put(fr & (z > .25) & (z < .345) & (a > .07) & (a < .50) & (n[0] < -.3), K); put(fr & (np.hypot(y / 1.9, z - .635) < .034) & (n[0] < -.2), CH(5), True)
+    lo_, hi_l = .470 + .012 * a, .548 - .03 * np.maximum(0, a - .45)
+    slot = fr & (z > lo_) & (z < hi_l) & (n[0] < -.1); put(slot & (a < .50), K); put(slot & (a >= .40) & (a < .74), N(6)); put(slot & (a >= .40) & (a < .74) & (z > .525), N(7)); put(slot & (a >= .74) & (x < .42), Y(5))
+    put(fr & (z > .245) & (z < .335 - .05 * np.maximum(0, a - .40)) & (a > .06) & (a < .54) & (n[0] < -.3), K); put(fr & (z > .27) & (z < .315) & (a > .42) & (a < .52) & (n[0] < -.3), N(5))
+    put(fr & (a < .27) & (z > .375) & (z < .495) & (n[0] < -.3), K); put(fr & (a < .25) & (z > .39) & (z < .48) & (n[0] < -.3), N(7)); put(fr & (a < .20) & (np.abs(z - .435) < .018) & (np.mod(y * 11, 1) < .62) & (n[0] < -.3), N(1))
+    put(fr & (np.hypot(y / 2.1, z - .632) < .026) & (n[0] < -.2), CH(5), True)
     # poupe
-    bz = re & (z > .695) & (z < .885 - .02 * (a / .8) ** 2) & (n[0] > .12); side_l = re & (a > .6) & (z > .72) & (z < .865) & (x > 4.12 + (z - .72) * -.1)
-    put(bz | side_l, K); L = (bz | side_l) & (z > .722) & (z < .862)
-    put(L & (a < .215), R(3)); put(L & (a > .25) & (a < .33), N(6)); put(L & (a >= .33) & (a < .60), R(4)); put(L & (a > .625), Y(5)); put(L & (z > .822) & (a >= .33) & (a < .60), R(5)); put(L & (z > .822) & (a > .625), Y(6))
-    put(re & (np.abs(z - .665) < t * .7) & (n[0] > .1), C(2), True)
-    put(re & (a < .33) & (z > .335) & (z < .50) & (n[0] > .4), C(2)); put(re & (a < .27) & (z > .365) & (z < .475) & (n[0] > .4), Y(6)); put(re & (y > -.27) & (y < -.225) & (z > .365) & (z < .475) & (n[0] > .4), CH(5))
+    wrap = (x > 3.98) & (a > .55) & (z > .735 - .03 * (x > 4.2)) & (z < np.interp(x, [3.98, 4.15, 4.40], [.75, .815, .868]))
+    bz = isB & (((x > 4.15) & (z > .700) & (z < .884 - .02 * (a / .8) ** 2) & ((n[0] > .25) | (a > .60))) | wrap); put(bz, K)
+    L = isB & (((x > 4.15) & (z > .722) & (z < .860 - .02 * (a / .8) ** 2) & ((n[0] > .25) | (a > .60))) | (wrap & (x > 4.04) & (z > .748 - .026 * (x > 4.2)) & (z < np.interp(x, [4.04, 4.15, 4.40], [.755, .80, .850]))))
+    put(L & (a < .205), R(3)); put(L & (a < .205) & (z > .815), R(4)); put(L & (a > .25) & (a < .345), N(5)); put(L & (a > .25) & (a < .345) & (z > .80), N(6)); put(L & (a >= .345) & (a < .61), R(4)); put(L & (a >= .345) & (a < .61) & (z > .815), R(5)); put(L & (a > .635), Y(4)); put(L & (a > .635) & (z > .79), Y(5))
+    rr = re & (n[0] > .3); put(re & (np.abs(z - .665) < t * .7) & (n[0] > .1), C(1), True)
+    put(rr & (np.abs(z - .585) < .022) & (a < .70), C(3)); put(rr & (a < .36) & (z > .325) & (z < .50), C(1)); put(rr & (a < .275) & (z > .352) & (z < .482), K); put(rr & (a < .26) & (z > .365) & (z < .470), Y(6))
+    put(rr & (y > -.26) & (y < -.215) & (z > .365) & (z < .470), CH(5)); put(rr & (y > -.18) & (y < .24) & (np.abs(z - .418) < .024) & (np.mod(y * 12, 1) < .62), N(1))
+    put(rr & (y < -.30) & (y > -.62) & (np.abs(z - .690) < .016) & (np.mod(y * 19, 1) < .55), N(6), True); put(rr & (np.hypot((y - .56) / 2.2, z - .690) < .020), CH(5), True)
+    put(rr & (a < .42) & (z < .285), K); put(rr & (np.hypot(np.abs(y - .52) - .075, z - .312) < .062) & (y > .3), N(5)); put(rr & (np.hypot(np.abs(y - .52) - .075, z - .312) < .032) & (y > .3), K)
     # vitrages
     ws = isG & (n[0] < -.28) & (x < 2.6); ha = isG & (n[0] > .25) & (x > 2.9); sd = isG & ~ws & ~ha & (np.abs(n[1]) > .55)
     def glass(m, s):                                                 # reflets en biais
-        v = np.mod(s, 1); put(m, np.where(v < .22, N(4), np.where(v < .55, N(3), N(2))))
-    zr = I(x, ROOF); put(isG & (z < .945), N(1))
+        v = np.mod(s, 1); put(m, np.where(v < .16, N(5), np.where(v < .30, N(4), np.where(v < .55, N(3), N(2)))))
+    zr = I(x, ROOF); put(isG & (z < 1.285), N(1))
     g = ws & (z > .935) & (z < 1.275); glass(g, y * .8 + z * 1.1 + .25); put(ws & (z >= .9) & (z <= .945), K)
     g = ha & (z > 1.0) & (z < 1.265); put(ha, N(1)); glass(g, -y * .75 + z * 1.0 + .1); put(ha & (z >= 1.275), C(4))
     put(sd, N(1)); front = np.interp(z, [.90, 1.09, 1.24, 1.285], [1.66, 1.90, 2.15, 2.34]); div = np.interp(z, [.9, 1.3], [2.87, 2.73]); tail = np.interp(z, [.95, 1.0, 1.29], [3.80, 3.72, 3.02])
-    glass(sd & (x > front + .03) & (x < div - .03) & (z > .945) & (z < 1.262), x * .62 - z * .75 + .62); glass(sd & (x > div + .03) & (x < tail) & (z > .965) & (z < 1.25), x * .62 - z * .75 + .50)
-    put(isG & (np.abs(n[1]) > .25) & (x < front) & ~(ws & (a < np.interp(z, [.93, 1.28], [.70, .47]))), np.where(lum > .6, C(5), C(4)))     # montants rouges
-    put(isG & (z > 1.285) & (x > 2.0) & (x < 3.2), np.where(n[2] > .93, C(5), C(4)))
+    seat = sd & (z < 1.12); glass(sd & (x > front + .025) & (x < div - .03) & (z > .935) & (z < 1.268), x * .62 - z * .75 + .62); glass(sd & (x > div + .03) & (x < tail) & (z > .955) & (z < 1.262), x * .62 - z * .75 + .50)
+    put(seat & (((x - 2.50) / .13) ** 2 + ((z - 1.0) / .115) ** 2 < 1) & (z > .935), N(1)); put(seat & (((x - 3.20) / .16) ** 2 + ((z - .97) / .09) ** 2 < 1) & (z > .955), N(1)); put(ws & (np.hypot((a - .34) / .13, (z - 1.03) / .10) < 1) & (z > .95), N(1)); put(ha & (np.hypot((a - .30) / .13, (z - 1.05) / .075) < 1), N(1))
+    put(isG & (np.abs(n[1]) > .25) & (x < front) & (x < 2.5) & ~(ws & (a < np.interp(z, [.93, 1.28], [.735, .50]))), np.where(lum > .6, C(5), C(4)))     # montants rouges
+    put(isG & (z > 1.278) & (x > 2.0) & (x < 3.22), np.where((n[2] > .93) & (a < .45), C(5), C(4)))
     # retros, phares leves
     put(isM, np.where(n[2] > .3, C(5), np.where(n[0] > .5, N(4), C(3))))
     if up > 0: put(isP, np.where(n[2] > .6, C(5), C(3))); f = isP & (n[0] < -.6); put(f, K); put(f & (np.abs(a - .56) < .125) & (z < I(x, DECK) - .035 + .135 * up - .03), Y(7) if lit else N(5))
     # dessous, passages, roues
-    d = np.minimum(np.hypot(x - XF, z - .335), np.hypot(x - XR, z - .335)); put(isB & (a > .55) & (d < RA + .012) & (z < .74), K); put(isB & (n[2] < -.6), K)
-    cx = np.where(np.abs(x - XF) < .5, XF, XR); dx, dz = x - cx, z - RW; r = np.hypot(dx, dz); put(isW, K); put(isW & (r > RW - .02) & (n[2] > .2), T(1))
+    d = np.minimum(np.hypot(x - XF, z - .335), np.hypot(x - XR, z - .335)); put(isB & (a > .55) & (d < RA + .012) & (z < .74), K); put(isB & (n[2] < -.6), C(0))
+    cx = np.where(np.abs(x - XF) < .5, XF, XR); dx, dz = x - cx, z - RW; r = np.hypot(dx, dz); put(isW, K); put(isW & (r > RW - .02) & (n[2] > .75), T(1))
     face = isW & (np.abs(n[1]) > .7) & (a > .75); th = np.mod(np.degrees(np.arctan2(dz, dx)) - rot, 120)
-    put(face & (r < RJ), np.where(dz > -.04, N(6), N(5))); put(face & (r > .085) & (r < .195) & (th > 33) & (th < 87), T(0)); put(face & (r < .045), N(4))
+    put(isW & (np.abs(n[1]) > .7) & (a > .75) & (r > RW - .035) & (r < RW - .015), T(1))
+    put(face & (r < RJ), np.where(dz - dx * .4 > -.02, N(6), N(5))); put(face & (r < RJ) & (r > RJ - .022) & (dz < -.05), N(4))
+    put(face & (r > .058) & (r < .200) & (th > 27 - r * 30) & (th < 93 - r * 30 + 12), T(0)); put(face & (r < .030), N(3))
     return c, hi
 
 def shoot(Spr, az, S, w, h, base, dist=10., cam=1.75, up=0, lit=False, rot=0, ss=3):
