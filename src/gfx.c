@@ -120,7 +120,7 @@ void gfx_set_look(int theme, int car, int night) {
     hex(117, 0x3c88c4); hex(118, 0xffe8b0); hex(119, 0x242040);
     for (int i = 0; i < 5; i++) hex(112 + i, lcd[theme][i]);
     if (night) for (int i = 1; i < 256; i++) {      // nuit : moins de bleu et de lumiere
-        pal[i][0] = pal[i][0] * 60 / 100; pal[i][1] = pal[i][1] * 48 / 100; pal[i][2] = pal[i][2] * 42 / 100;
+        pal[i][0] = pal[i][0] * 74 / 100; pal[i][1] = pal[i][1] * 65 / 100; pal[i][2] = pal[i][2] * 62 / 100;
     }
 }
 

@@ -79,7 +79,7 @@ static void sky(int y0, int hor, int sunr) {                   // jour : soleil 
         for (int x = 0; x < SW; x++) fb[y * STRIDE + x] = SKY(b + (f > bay[y & 1][x & 1] && b < 15));
     }
     if (isnight) {
-        for (int i = 0; i < 70; i++) { int x = i * 7919 % 240, y = y0 + i * 4409 % (hor - y0); px(x, y, (T / 9 + i * 5) % 40 < 3 ? N(4) : i % 6 ? N(6) : N(7)); }
+        for (int i = 0; i < 70; i++) { unsigned int q = i * 2654435761u; q ^= q >> 15; int x = q % 240, y = y0 + (q >> 10) % (hor - y0); px(x, y, (T / 9 + i * 5) % 40 < 3 ? N(4) : i % 6 ? N(6) : N(7)); }
         int r = sunr / 3 + 1, cx = 186, cy = y0 + r + 6; circle(cx, cy, r, N(6)); circle(cx - 1, cy - 1, r - 2, N(7)); circle(cx + 3, cy + 2, 1, N(5)); circle(cx - 3, cy - 2, 2, N(6)); glow(cx, cy, r * 2, SKY(8), 5);
         circle(cx, cy, r, N(6)); circle(cx - 1, cy - 1, r - 2, N(7)); circle(cx + 3, cy + 2, 1, N(5));
         return;
@@ -144,7 +144,7 @@ static void scene_cruise(void) {                               // travelling lat
 }
 static void scene_tape(void) {                                 // cassette, pochette et grand spectre
     rect(0, 11, SW, 81, N(0)); int k7x = cover_ok ? 108 : 64, per = now.ms ? au_pos() / (now.ms / 100 + 1) : 0; char b[32];
-    for (int i = 0; i < NB; i++) { int h = band[i] * 74; for (int y = 0; y < h; y += 3) rect(i * 15 + 1, 89 - y, 13, 2, SKY(3 + y * 11 / 74)); rect(i * 15 + 1, 89 - (int)(peak[i] * 74) / 3 * 3, 13, 1, Y(6)); }
+    for (int i = 0; i < NB; i++) { int h = band[i] * 74; for (int y = 0; y < h; y += 3) rect(i * 15 + 1, 89 - y, 13, 2, SKY(5 + y * 10 / 74)); rect(i * 15 + 1, 89 - (int)(peak[i] * 74) / 3 * 3, 13, 1, Y(6)); }
     if (cover_ok) {                                            // boitier de CD
         int x = 28, y = 22; rect(x - 9, y - 4, 64, 58, K); rect(x - 8, y - 3, 62, 56, N(1)); rect(x - 8, y - 3, 6, 56, N(2)); for (int i = 0; i < 12; i++) hline(x - 7, x - 4, y + i * 4, N(0));
         for (int j = 0; j < COVER; j++) memcpy(fb + (y + j) * STRIDE + x, cover_px + j * COVER, COVER);
@@ -506,7 +506,10 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
     if (T - st_t > 20) { st_t = T; street[0] = 0; limit = 0; if (car_ok) map_street(car_x, car_y, street, sizeof street, &limit); }
     rect(0, SH - 12, SW, 12, N(0)); hline(0, SW - 1, SH - 12, K); hline(0, SW - 1, SH - 11, N(2));
     if (gps.state != GPS_FIX) text3(4, SH - 7, gps_text(b), Y(6));
-    else text8_fit(4, SH - 9, rt_state == RT_OK ? 136 : 180, street[0] ? street : "Hors route", N(7), T);
+    else {                                                     // nom long : petite police plutot qu'un texte qui defile au volant
+        const char *s = street[0] ? street : "Hors route"; int w = rt_state == RT_OK ? 136 : 180;
+        if (w8(s) <= w) text8(4, SH - 9, s, N(7)); else { char c[46]; snprintf(c, w / 4 + 1, "%s", s); text3(4, SH - 7, c, N(7)); }
+    }
     if (rt_state == RT_OK) {
         char d[16]; fdist(d, rt_total - rt_done); ScePspDateTime t; sceRtcGetCurrentClockLocalTime(&t);
         int m = t.hour * 60 + t.minute + (int)(rt_secs * (1 - rt_done / (rt_total + 1)) / 60) + 1;
