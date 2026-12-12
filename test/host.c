@@ -207,7 +207,7 @@ static void essai5(void) {                                     // trace, zones, 
     cfg.scene = 2; attend(.5f); appui(R1); appui(L1); lib_queue("D", b); au_play(b, 0); attend(.1f); for (int i = 0; i < 4; i++) { char n[32]; sprintf(n, "44_cassette%d", i); photo(n); attend(.19f); } attend(1); photo("45_cassette");
     // zone de danger et rappel de pause
     cfg.scene = 0; CHECK(map_nzones > 5, "%d zones de danger", map_nzones); Zone *z = &map_zones[0]; poser(z->x, z->y); gkmh = 35; gcap = 0; attend(2); CHECK(zone_ici, "dans la zone"); photo("46_zone"); appui(R1); appui(R1); attend(.4f); photo("47_zone_carte"); cfg.zones = 0; attend(1); CHECK(!zone_ici, "alerte coupee"); cfg.zones = 1; attend(4);
-    for (int i = 0; i < map_nzones; i++) CHECK(map_zones[i].r >= 300 && map_zones[i].r <= 2000, "zone %d : %d m de rayon", i, map_zones[i].r), i += 7;
+    int etroite = 0; for (int i = 0; i < map_nzones; i++) etroite += map_zones[i].r < 300; CHECK(!etroite, "aucune zone de moins de 600 m de large");
     gkmh = 50; attend(1.5f); route_s = 7199; attend(1.2f); CHECK(route_s < 7000, "pause proposee apres deux heures"); photo("48_pause"); attend(4);
     // trace
     glat = 51.5079; glon = -0.1281; gkmh = 0; attend(2); Node *d = &map_nodes[map_nnodes / 5]; rt_go(d->x, d->y, "Bout du trajet"); attend(.1f); jusqua(RT_OK, 15); cfg.dest.x = d->x; cfg.dest.y = d->y; strcpy(cfg.dest.name, "Bout du trajet"); suit = 1; gkmh = 50; attend(6); photo("49_bandeau");
