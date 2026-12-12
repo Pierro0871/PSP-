@@ -25,7 +25,7 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes des MP3 sont a
 | DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour |
 | CARTE | Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
 | BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro |
-| RÉGLAGES | Haut / bas, gauche / droite : changer. Couleur de la voiture, ambiance, jour / nuit, décor, son, GPS, carte |
+| RÉGLAGES | Haut / bas, gauche / droite : changer. Couleur de la voiture, couleur des cadrans (vert, ambre, rouge, bleu), jour / nuit, décor, son, GPS, carte |
 
 ## Faire la carte de ta région
 

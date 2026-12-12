@@ -756,7 +756,7 @@ static void acte_soleil(int t) {
 }
 int ui_boot_len(void) { return B_END; }
 void ui_boot(int t) {
-    T = gfx_t = t; isnight = 0; volet = 14; gfx_fade(t < 10 ? t / 10.0f : 1);
+    T = gfx_t = t; if (!t) isnight = ui_is_night(); volet = 14; gfx_fade(t < 10 ? t / 10.0f : 1);
     if (t == B_SLIDE) au_sfx(1); else if (t == B_IN) au_sfx(2); else if (t == B_BORD + 56) au_sfx(5); else if (t == B_UP1) au_sfx(3); else if (t == B_SUN) au_sfx(4); else if (t == B_GO - 18) au_sfx(5);
     if (t < B_BORD) { acte_radio(t); if (t > B_BORD - 12) slats(ease(t, B_BORD - 12, B_BORD - 1)); }
     else if (t < B_DARK) { acte_bord(t); if (t < B_BORD + 10) slats(1 - ease(t, B_BORD, B_BORD + 10)); }
