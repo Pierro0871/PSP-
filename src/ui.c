@@ -135,7 +135,7 @@ static void scene_plateau(void) {                              // salon de l'aut
     static const Sprite *f[25] = {&spr_tour_00,&spr_tour_01,&spr_tour_02,&spr_tour_03,&spr_tour_04,&spr_tour_05,&spr_tour_06,&spr_tour_07,&spr_tour_08,&spr_tour_09,&spr_tour_10,&spr_tour_11,&spr_tour_12,&spr_tour_13,&spr_tour_14,&spr_tour_15,&spr_tour_16,&spr_tour_17,&spr_tour_18,&spr_tour_19,&spr_tour_20,&spr_tour_21,&spr_tour_22,&spr_tour_23,&spr_tour_24};
     int k = T / 9 % 48, flip = k > 24, cx = 120, cy = 63; float a = T / 9.0f * .1309f; studio(50, 92); clip_set(0, 11, SW, 92);
     for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j + 4, K); }
-    for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j, isnight ? N(1) : CH(4)); if (w > 8) hline(cx - w + 6, cx + w - 6, cy + j, isnight ? N(2) : CH(5)); }
+    for (int j = -18; j <= 18; j++) { int w = sqrtf(1 - j * j / 342.0f) * 84; hline(cx - w, cx + w, cy + j, isnight ? N(1) : W(2)); if (w > 8) hline(cx - w + 6, cx + w - 6, cy + j, isnight ? N(2) : W(4)); }
     for (int i = 0; i < 24; i++) { float q = a + i * .2618f; px(cx + cosf(q) * 81, cy + sinf(q) * 17, isnight ? Y(5) : N(1)); if (!(i % 6)) line(cx + cosf(q) * 70, cy + sinf(q) * 14.5f, cx + cosf(q) * 78, cy + sinf(q) * 16.4f, 1, isnight ? Y(6) : A(5)); }   // reperes qui tournent avec la voiture
     spr_feux(f[flip ? 48 - k : k], cx - f[0]->w / 2, cy - 45, flip, isnight && (k < 11 || k > 37), 0); pluie(50, 92); clip_reset();
 }
@@ -253,7 +253,8 @@ static void scr_k7(int hit, int held, float dt) {
 
     if (hit & B_SEL) cfg.scene = (cfg.scene + 1) % 4;
     advance(dt);
-    static int arret; arret = hit || (!au_paused && !(gps.state == GPS_FIX && car_kmh < 2)) ? 0 : arret + 1;    // a l'arret ou en pause depuis 30 s : le plateau tourne
+    static int arret, vu_t; if (T - vu_t > 2) arret = 0; vu_t = T;
+    arret = hit || (!au_paused && !(gps.state == GPS_FIX && car_kmh < 2)) ? 0 : arret + 1;    // a l'arret ou en pause depuis 30 s : le plateau tourne
     if (cfg.scene == 3 || (cfg.scene < 2 && arret > 1800)) scene_plateau(); else if (cfg.scene == 0) scene_dos(); else if (cfg.scene == 1) scene_profil(); else scene_tape();
     if (cfg.facade == 1) facade_alu(eqt); else if (cfg.facade == 2) facade_neon(eqt); else facade_ford(eqt);
     if (eqt > 0) eqt--;
