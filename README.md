@@ -4,7 +4,7 @@ Une appli homebrew pour PSP (pensée pour la PSP Street E1000) qui fait lecteur 
 
 ![Captures d'écran](docs/captures.png)
 
-*Captures faites dans l'émulateur PPSSPP, avec la carte d'essai de Londres.*
+*Captures faites sur une PSP simulée, avec la carte d'essai de Londres.*
 
 ## Installer
 
@@ -14,18 +14,26 @@ Une appli homebrew pour PSP (pensée pour la PSP Street E1000) qui fait lecteur 
 4. Mets ta musique dans `MUSIC` ou `PSP/MUSIC`. Un dossier = un disque.
 5. Sur la PSP : Jeu → Memory Stick → PROBE.
 
-Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes des MP3 sont affichés. L'appli reprend là où tu t'étais arrêté.
+Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) sont affichés. L'appli reprend là où tu t'étais arrêté.
 
 ## Commandes
 
 | Écran | Touches |
 |---|---|
-| Partout | L / R : changer d'écran. START : lecture / pause |
+| Partout | L / R : changer d'écran. START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
 | K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : égaliseur. Carré : aléatoire. Triangle : répétition. SELECT : décor |
 | DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour |
 | CARTE | Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
-| BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro |
+| BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein |
 | RÉGLAGES | Haut / bas, gauche / droite : changer. Couleur de la voiture, couleur des cadrans (vert, ambre, rouge, bleu), jour / nuit, décor, son, GPS, carte |
+
+## Pensé pour la route
+
+- **Guidage partout** : la prochaine manœuvre s'affiche sur tous les écrans. Le bip descend pour la gauche et monte pour la droite.
+- **Trajet repris** : si tu coupes le contact en route, le guidage et la musique reprennent au démarrage suivant. Le menu GPS garde tes six dernières destinations.
+- **Contact coupé** : quand le chargeur ne donne plus de courant, la musique se met en pause et la PSP s'endort au bout de 30 secondes. Une touche annule. Réglable dans RÉGLAGES → Arrêt contact coupé.
+- **Volume route** : remonte les passages faibles, couverts par le bruit du moteur. À activer dans RÉGLAGES.
+- **Carburant** : l'autonomie est une **estimation**, calculée avec les kilomètres du GPS, ta consommation moyenne et la taille du réservoir (à régler, 9 L/100 et 58 L au départ). Garde un œil sur la vraie jauge.
 
 ## Faire la carte de ta région
 
@@ -60,6 +68,8 @@ Sans module, RÉGLAGES → Source GPS → DEMO simule une voiture qui roule sur 
 ## Compiler soi-même
 
 Avec [pspdev](https://github.com/pspdev/pspdev) : `make`. Les graphismes se régénèrent avec `python tools/gen_assets.py`.
+
+`make -C test` (sous Linux) fait tourner toute l'appli sur une PSP simulée : musique, itinéraire, coupure de contact, touches au hasard. GitHub le lance à chaque envoi.
 
 ## Crédits
 
