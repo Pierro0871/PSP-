@@ -790,7 +790,7 @@ static int scr_eq(int hit, int rep) {                          // 0 : termine
     if (hit & B_TRI) au_set_eq(cfg.eq + 1);
     for (int i = 0; i < 5; i++) v[i] = au_band(cfg.eq, i);
     grid_bg(); if (faders("EGALISEUR", "CARRE : 0   O RETOUR", 5, lab, v, lo, hi, st, 4, 150, hit, rep)) { memcpy(cfg.band, v, sizeof v); au_set_eq(6); }
-    panel(160, 28, 74, 100, N(0)); text3(166, 34, "REGLAGE", N(4)); text8(166, 42, eq_names[cfg.eq], Y(6)); text3(166, 54, "TRIANGLE : SUIVANT", N(5));
+    panel(160, 28, 74, 100, N(0)); text3(166, 34, "REGLAGE", N(4)); text8(166, 42, eq_names[cfg.eq], Y(6)); text3(166, 54, "TRIANGLE : +", N(5));
     for (int i = 0; i < 8; i++) { int n = (band[i * 2] + band[i * 2 + 1]) * 12; for (int j = 0; j < 24; j++) rect(166 + i * 8, 122 - j * 2, 7, 1, j < n ? j > 18 ? R(5) : j > 13 ? Y(5) : G(5) : N(1)); }
     return 1;
 }
