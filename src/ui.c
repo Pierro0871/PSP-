@@ -114,10 +114,10 @@ static void road(int hor, int bot) {
 
 static void scene_road(void) {
     sky(11, 56, curve * 20); road(56, 92);
-    int bump = (int)(roadpos * 3) % 7 == 0 && !au_paused, x = 72 + (int)(curve * 10);
-    if (isnight) { glow(x + 48, 64, 40, Y(5), 7); }            // faisceaux des phares devant la voiture
-    spr(&spr_car_rear, x, 30 + bump);
-    if (isnight || au_paused) { glow(x + 25, 59 + bump, 10, R(6), au_paused ? 9 : 5); glow(x + 70, 59 + bump, 10, R(6), au_paused ? 9 : 5); }
+    int bump = (int)(roadpos * 3) % 7 == 0 && !au_paused, x = 68 + (int)(curve * 10), y = 23 + bump, feux = isnight || au_paused;
+    if (isnight) { clip_set(0, 57, SW, 92); glow(x + 52, 60, 46, Y(5), 6); clip_reset(); }                       // faisceaux sur la route, devant la voiture
+    if (feux) { glow(x + 6, y + 33, 13, R(5), au_paused ? 8 : 5); glow(x + 98, y + 33, 13, R(5), au_paused ? 8 : 5); }   // halo derriere la carrosserie
+    spr(feux ? &spr_car_rear_n : &spr_car_rear, x, y);
 }
 static void scene_cruise(void) {                               // travelling lateral
     static const Sprite *fr[2][3] = {{&spr_cote_0, &spr_cote_1, &spr_cote_2}, {&spr_coten_0, &spr_coten_1, &spr_coten_2}}; int d = roadpos * 14;
@@ -129,11 +129,12 @@ static void scene_cruise(void) {                               // travelling lat
     for (int x = d * 2 % 60 - 60; x < SW; x += 60) rect(x, 89, 26, 2, N(5));
     for (int x = d * 2 % 37 - 37; x < SW; x += 37) px(x, 82 + (x & 3), T(3));
     int b = au_paused ? 0 : energy > .62f;
+    if (isnight) glow(32 + 168, 22 + 36, 12, R(5), 6);
     spr(fr[isnight][(int)(roadpos * 1.7f) % 3], 32, 22 - b);
     if (isnight) {                                             // faisceau trame vers l'avant, feux arriere
         static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
         int lx = 32 + PHARE_COTE0X, ly = 22 + PHARE_COTE0Y; for (int x = 0; x < lx; x++) { int s = lx - x; for (int y = ly - 1 - s / 9; y < ly + 2 + s * 5 / 9; y++) if (2 + x * 8 / lx > bay[y & 3][x & 3]) px(x, y, Y(6)); }
-        glow(lx, ly, 7, Y(7), 7); glow(32 + 164, 22 + 36, 11, R(6), 5);
+        glow(lx, ly, 7, Y(7), 7);
     }
     clip_reset();
 }

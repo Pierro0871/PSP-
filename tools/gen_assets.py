@@ -243,7 +243,7 @@ def main():
         ext[i] = list(g)
     FONT = basic + [[0] * 8] * 32 + ext
     SPR = {'mini': probe_art.mini(Spr), 'cassette': probe_art.cassette(Spr)}
-    for n in ('av_0', 'av_1', 'av_2', 'av_3', 'ar_0', 'cote_0', 'cote_1', 'cote_2', 'coten_0', 'coten_1', 'coten_2', 'car_rear'): SPR[n] = art(n)
+    for n in ('av_0', 'av_1', 'av_2', 'av_3', 'ar_0', 'cote_0', 'cote_1', 'cote_2', 'coten_0', 'coten_1', 'coten_2', 'car_rear', 'car_rear_n'): SPR[n] = art(n)
     SPR.update({'arbre': arbre(), 'nuages': nuages(), 'sign': sign(), 'lamp': lamp(), 'skyline': skyline(), 'hills': hills()})
     out = ['/* Genere par tools/gen_assets.py - ne pas modifier */', '#pragma once', 'typedef struct { short w, h; const unsigned char *px; } Sprite;']
     out.append('static const unsigned char font8[256][8] = {' + ','.join('{' + ','.join(map(str, g)) + '}' for g in FONT) + '};')
