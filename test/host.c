@@ -226,6 +226,7 @@ static void essai5(void) {                                     // trace, zones, 
 }
 static int dans(const char *p, const char *q) { static char b[8192]; FILE *f = fopen(path(p), "rb"); if (!f) return 0; int n = fread(b, 1, sizeof b - 1, f); b[n] = 0; fclose(f); return strstr(b, q) != 0; }
 static int couleurs(int y0, int y1) { int f = frames, n = 0; while (frames == f) usleep(100); char vu[256] = {0}; for (int y = y0; y < y1; y++) for (int x = 0; x < 240; x++) vu[tex[y * 256 + x]] = 1; for (int i = 0; i < 256; i++) n += vu[i]; return n; }
+int ui_etat(int *r);
 static void essai7(void) {                                     // visualiseurs, mix, diagnostic GPS, gros affichage
     static const char *rap = "/PSP/GAME/PROBE/diagnostic.txt"; char c[40]; attend(9); cfg.ecran = 0; cfg.autooff = 0; cfg.fondu = 0; cfg.night = 0; cfg.meteo = 0; cfg.facade = 0; cfg.gros = 0; cfg.paroles = 1; rt_stop(); cfg.going = 0; suit = 0; gkmh = 0; au_paused = 0; attend(.5f);
     int a = 0; for (int i = 0; i < ntracks; i++) if (strstr(tracks[i].path, "MUSIC/Essai MP3/01 fort")) a = i;
