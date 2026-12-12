@@ -246,7 +246,7 @@ void text_big(int x, int y, const char *s, int k, int c) {
     }
 }
 // Latin-1 -> capitale sans accent
-static int fold(int ch) {
+static int pli(int ch) {
     static const char t[] = "AAAAAAACEEEEIIIIDNOOOOO*OUUUUYPS";
     if (ch >= 'a' && ch <= 'z') return ch - 32;
     if (ch >= 0xE0) return ch == 0xF7 ? '/' : t[ch - 0xE0];
@@ -255,7 +255,7 @@ static int fold(int ch) {
 }
 int text3(int x, int y, const char *s, int c) {
     for (; *s; s++, x += 4) {
-        const unsigned char *g = font3[fold((unsigned char)*s)];
+        const unsigned char *g = font3[pli((unsigned char)*s)];
         for (int j = 0; j < 5; j++) for (int i = 0; i < 3; i++) if (g[j] >> (2 - i) & 1) px(x + i, y + j, c);
     }
     return x;
