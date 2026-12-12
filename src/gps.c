@@ -15,17 +15,16 @@ static volatile int run; static SceUID th = -1;
 
 static int fail(const char *w, int e) { gps.errwhere = w; gps.err = e; gps.state = GPS_ERROR; return -1; }
 
+const char *const gps_etape[NETAPE] = {"MODULE USBACC", "MODULE USBGPS", "PILOTE BUS", "PILOTE ACC", "PILOTE GPS", "OUVERTURE GPS", "ACTIVATION USB"}; Diag diag;
+int gps_mode(void) { return diag_on ? 1 : cfg.gps; }
+int etape_ok(int i) { return diag.code[i] >= 0 || (i < 2 && diag.code[i] == (int)0x80111102); }                       // deja charge : tres bien
+static int etape(int i, int r) { diag.code[i] = r; diag.fait = i + 1; return etape_ok(i) ? 0 : fail(gps_etape[i], r); }
 static int bring_up(void) {
-    int r; gps.state = GPS_INIT;
-    if ((r = sceUtilityLoadUsbModule(PSP_USB_MODULE_ACC)) < 0 && r != (int)0x80111102) return fail("MODULE USBACC", r);
-    if ((r = sceUtilityLoadUsbModule(PSP_USB_MODULE_GPS)) < 0 && r != (int)0x80111102) return fail("MODULE USBGPS", r);
-    if ((r = sceUsbStart(PSP_USBBUS_DRIVERNAME, 0, 0)) < 0) return fail("PILOTE BUS", r);
-    if ((r = sceUsbStart("USBAccBaseDriver", 0, 0)) < 0) return fail("PILOTE ACC", r);
-    if ((r = sceUsbStart(PSP_USBGPS_DRIVERNAME, 0, 0)) < 0) return fail("PILOTE GPS", r);
-    if ((r = sceUsbGpsOpen()) < 0) return fail("OUVERTURE GPS", r);
+    gps.state = GPS_INIT; diag.fait = 0; diag.essais++;
+    if (etape(0, sceUtilityLoadUsbModule(PSP_USB_MODULE_ACC)) || etape(1, sceUtilityLoadUsbModule(PSP_USB_MODULE_GPS)) || etape(2, sceUsbStart(PSP_USBBUS_DRIVERNAME, 0, 0))
+        || etape(3, sceUsbStart("USBAccBaseDriver", 0, 0)) || etape(4, sceUsbStart(PSP_USBGPS_DRIVERNAME, 0, 0)) || etape(5, sceUsbGpsOpen())) return -1;
     sceUsbGpsSetInitDataLocation(PSP_USBGPS_INIT_DATA_LOCATION_MS0);   // redemarrage a chaud plus rapide
-    if ((r = sceUsbActivate(PSP_USBGPS_PID)) < 0) return fail("ACTIVATION USB", r);
-    return 0;
+    return etape(6, sceUsbActivate(PSP_USBGPS_PID));
 }
 static void bring_down(int save) {
     if (save) sceUsbGpsSaveInitData();
@@ -41,15 +40,16 @@ static int gps_thread(SceSize a, void *arg) {
             if (run) { bring_down(0); ok = bring_up() == 0; } continue; }
         u32 st = 0; int us = sceUsbGetState();
         if (us & PSP_USB_ACTIVATED) sceUsbGpsGetState(&st);
+        diag.usb = us; diag.etat = st;
         if (st != PSP_USBGPS_STATE_WORKING) gps.state = st == PSP_USBGPS_STATE_BUSY ? GPS_INIT : GPS_NODEV;
         else {
             memset(&p, 0, sizeof p); memset(&s, 0, sizeof s);
-            int r = sceUsbGpsGetData(&p, &s);
+            int r = sceUsbGpsGetData(&p, &s); diag.lect = r;
             if (r >= 0) {
                 int n = s.num_sv_view > 32 ? 32 : s.num_sv_view, used = 0;
                 for (int i = 0; i < n; i++) { gps.sat[i].id = s.sv_view[i].id; gps.sat[i].elev = s.sv_view[i].elev; gps.sat[i].az = s.sv_view[i].azimuth;
-                    gps.sat[i].snr = s.sv_view[i].snr; gps.sat[i].used = s.sv_view[i].used; used += s.sv_view[i].used != 0; }
-                gps.nsat = n; gps.nused = used; gps.hdop = p.hdop;
+                    gps.sat[i].snr = s.sv_view[i].snr; gps.sat[i].used = s.sv_view[i].used; used += s.sv_view[i].used != 0; if (s.sv_view[i].snr > diag.snrmax) diag.snrmax = s.sv_view[i].snr; }
+                gps.nsat = n; gps.nused = used; if (n > diag.satmax) diag.satmax = n; gps.hdop = p.hdop;
                 int sec = p.datetime.hour * 3600 + p.datetime.minute * 60 + p.datetime.second;
                 gps.hh = p.datetime.hour; gps.mm = p.datetime.minute; gps.ss = p.datetime.second;
                 if (p.quality && p.mode && (p.latitude != 0 || p.longitude != 0)) {
@@ -67,9 +67,9 @@ static int gps_thread(SceSize a, void *arg) {
 
 void gps_start(void) {
     if (th >= 0) gps_stop();
-    memset(&gps, 0, sizeof gps); car_ok = 0; sn = se = -1;
-    if (cfg.gps == 2) { gps.state = GPS_FIX; gps.nsat = gps.nused = 8; for (int i = 0; i < 8; i++) { gps.sat[i].id = i * 3 + 2; gps.sat[i].snr = 30 + i * 37 % 17; gps.sat[i].used = 1; } }
-    if (cfg.gps != 1) return;
+    memset(&gps, 0, sizeof gps); memset(&diag, 0, sizeof diag); car_ok = 0; sn = se = -1;
+    if (gps_mode() == 2) { gps.state = GPS_FIX; gps.nsat = gps.nused = 8; for (int i = 0; i < 8; i++) { gps.sat[i].id = i * 3 + 2; gps.sat[i].snr = 30 + i * 37 % 17; gps.sat[i].used = 1; } }
+    if (gps_mode() != 1) return;
     run = 1;
     th = sceKernelCreateThread("gps", gps_thread, 0x1c, 0x4000, PSP_THREAD_ATTR_USER, 0);
     if (th >= 0) sceKernelStartThread(th, 0, 0);
@@ -122,7 +122,7 @@ static void sim(float dt) {
 
 void gps_tick(float dt) {
     static unsigned int seen; static int tx, ty; static float age;
-    if (cfg.gps == 2) sim(dt);
+    if (gps_mode() == 2) sim(dt);
     else if (gps.state == GPS_FIX) {
         if (gps.stamp != seen) { seen = gps.stamp; ll_to_world(gps.lat, gps.lon, &tx, &ty); age = 0; }
         age += dt; float q = age > 1.6f ? 1.6f : age, v = gps.speed > 3 ? gps.speed / 3.6f * q / world_mpu(ty) : 0, h = gps.course / 57.29578f;

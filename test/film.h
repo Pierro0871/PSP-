@@ -12,7 +12,7 @@ static void essai6(void) {
     titre("Lumière selon l'heure : aube, couchant"); cfg.night = 3; attend(2.6f); cfg.night = 4; attend(2.6f); cfg.night = 0; attend(1);
     titre("Plateau tournant"); cfg.meteo = 1; cfg.scene = 3; attend(5); cfg.meteo = 0;
     titre("Changement de disque : la cassette se retourne"); cfg.scene = 2; attend(1.8f); lib_queue("D", b); au_play(b, 0); attend(4);
-    titre("Chaque disque reprend où on l'avait laissé"); appui(R1); attend(1); for (int i = 0; i < 3 + nlists + tracks[a].dir; i++) { appui(DOWN); attend(.15f); } attend(.5f); appui(X); attend(1.8f); appui(X); attend(1);
+    titre("Chaque disque reprend où on l'avait laissé"); appui(R1); attend(1); for (int i = 0; i < 4 + nlists + tracks[a].dir; i++) { appui(DOWN); attend(.15f); } attend(.5f); appui(X); attend(1.8f); appui(X); attend(1);
     titre("Paroles synchronisées"); cfg.scene = 1; au_seek(8000); attend(6); cfg.paroles = 2; attend(6); cfg.paroles = 1; au_seek(60000);
     titre("Intérieur : les aiguilles suivent la vitesse"); cfg.scene = 4; glat = 51.5079; glon = -0.1281; attend(1); rouler(95, 5); gcap = 25; rouler(60, 1.5f); cfg.night = 1; attend(3); cfg.night = 0; rouler(0, 2); attend(.5f);
     coupez(); heure++; cfg.beep = 0; glat = 51.5079; glon = -0.1281; attend(3); Node *d = &map_nodes[map_nnodes / 5]; strcpy(cfg.dest.name, "Marylebone"); cfg.dest.x = d->x; cfg.dest.y = d->y; rt_go(d->x, d->y, "Marylebone"); attend(.2f); jusqua(RT_OK, 15); suit = 1; gkmh = 60; jusqua(RT_ARRIVED, 400); suit = 0; gkmh = 0; attend(9); rt_stop();

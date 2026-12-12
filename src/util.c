@@ -79,9 +79,9 @@ void cfg_load(void) {
     cfg.last[511] = 0; cfg.map[63] = 0; lim(&cfg.nfav, 0, 8); lim(&cfg.nrec, 0, 6); cfg.dest.name[47] = 0;
     for (int i = 0; i < 8; i++) cfg.fav[i].name[27] = 0;
     for (int i = 0; i < 6; i++) cfg.rec[i].name[47] = 0;
-    lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 6); lim(&cfg.night, 0, 4); lim(&cfg.eq, 0, 6); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 4); lim(&cfg.zoom, 0, 9);
+    lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 6); lim(&cfg.night, 0, 4); lim(&cfg.eq, 0, 6); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 7); lim(&cfg.zoom, 0, 9);
     lim(&cfg.conso, 40, 200); lim(&cfg.tank, 30, 90); if (cfg.fuelm < 0) cfg.fuelm = 0;
-    lim(&cfg.route, 0, 2); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 4); lim(&cfg.paroles, 0, 2); lim(&cfg.ecran, 0, 3); lim(&cfg.facade, 0, 2); cfg.queue[255] = 0;
+    lim(&cfg.route, 0, 2); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 4); lim(&cfg.paroles, 0, 2); lim(&cfg.ecran, 0, 3); lim(&cfg.gros, 0, 2); lim(&cfg.facade, 0, 2); cfg.queue[255] = 0;
     lim(&cfg.hsv[0], 0, 359); lim(&cfg.hsv[1], 0, 100); lim(&cfg.hsv[2], 10, 100);
     for (int i = 0; i < 5; i++) lim(&cfg.band[i], -12, 12);
     for (int i = 0; i < 4; i++) cfg.step[i].name[47] = 0;

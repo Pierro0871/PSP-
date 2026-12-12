@@ -14,7 +14,7 @@ int sceKernelCreateCallback(const char *n, Cb f, void *a); int sceKernelRegister
 int sceKernelCreateThread(const char *n, int (*f)(SceSize, void *), int prio, int stack, int attr, void *o); int sceKernelStartThread(int t, int n, void *a);
 int sceKernelWaitThreadEnd(int t, SceUInt *to); int sceKernelTerminateDeleteThread(int t); int sceKernelDelayThread(int us); void sceKernelExitGame(void);
 int sceKernelCreateSema(const char *n, int attr, int init, int max, void *o); int sceKernelWaitSema(int s, int n, SceUInt *to); int sceKernelSignalSema(int s, int n);
-unsigned int sceKernelGetSystemTimeLow(void); static inline void sceKernelDcacheWritebackAll(void) {}
+unsigned int sceKernelGetSystemTimeLow(void); static inline int sceKernelDevkitVersion(void) { return 0x06060110; } static inline void sceKernelDcacheWritebackAll(void) {}
 // manette
 enum { PSP_CTRL_SELECT = 1, PSP_CTRL_START = 8, PSP_CTRL_UP = 0x10, PSP_CTRL_RIGHT = 0x20, PSP_CTRL_DOWN = 0x40, PSP_CTRL_LEFT = 0x80, PSP_CTRL_LTRIGGER = 0x100, PSP_CTRL_RTRIGGER = 0x200,
        PSP_CTRL_TRIANGLE = 0x1000, PSP_CTRL_CIRCLE = 0x2000, PSP_CTRL_CROSS = 0x4000, PSP_CTRL_SQUARE = 0x8000, PSP_CTRL_MODE_ANALOG = 1 };
@@ -41,10 +41,10 @@ enum { PSP_USB_MODULE_ACC = 1, PSP_USB_MODULE_GPS, PSP_USB_ACTIVATED = 0x200, PS
 #define PSP_USBGPS_DRIVERNAME "gps"
 typedef struct { ScePspDateTime datetime; int quality, mode; double latitude, longitude; float speed, course, altitude, hdop; } SceUsbGpsPositionData;
 typedef struct { int num_sv_view; struct { unsigned char id, elev; short azimuth; unsigned char snr, used; } sv_view[32]; } SceUsbGpsSatelliteData;
-static inline int sceUtilityLoadUsbModule(int m) { return 0; } static inline int sceUtilityUnloadUsbModule(int m) { return 0; } static inline int sceUsbStart(const char *n, int a, void *b) { return 0; }
+static inline int sceUtilityLoadUsbModule(int m) { return 0; } static inline int sceUtilityUnloadUsbModule(int m) { return 0; } extern volatile int usb_err, usb_etat; static inline int sceUsbStart(const char *n, int a, void *b) { return strcmp(n, "gps") ? 0 : usb_err; }
 static inline int sceUsbStop(const char *n, int a, void *b) { return 0; } static inline int sceUsbActivate(int p) { return 0; } static inline int sceUsbDeactivate(int p) { return 0; } static inline int sceUsbGetState(void) { return PSP_USB_ACTIVATED; }
 static inline int sceUsbGpsOpen(void) { return 0; } static inline int sceUsbGpsClose(void) { return 0; } static inline int sceUsbGpsSaveInitData(void) { return 0; } static inline int sceUsbGpsSetInitDataLocation(int l) { return 0; }
-static inline int sceUsbGpsGetState(u32 *s) { *s = PSP_USBGPS_STATE_WORKING; return 0; } int sceUsbGpsGetData(SceUsbGpsPositionData *p, SceUsbGpsSatelliteData *s);
+static inline int sceUsbGpsGetState(u32 *s) { *s = usb_etat; return 0; } int sceUsbGpsGetData(SceUsbGpsPositionData *p, SceUsbGpsSatelliteData *s);
 // ecran : on ne garde que l'image 240x136 et sa palette
 enum { GU_DIRECT, GU_PSM_8888, GU_PSM_T8, GU_SCISSOR_TEST, GU_DEPTH_TEST, GU_CULL_FACE, GU_COLOR_BUFFER_BIT, GU_TRUE, GU_BLEND, GU_TEXTURE_2D, GU_TFX_REPLACE, GU_TCC_RGB, GU_NEAREST, GU_SPRITES, GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA,
        GU_TEXTURE_32BITF = 0, GU_VERTEX_16BIT = 0, GU_TRANSFORM_2D = 0, GU_COLOR_8888 = 0 };

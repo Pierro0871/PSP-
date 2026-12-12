@@ -37,6 +37,7 @@ typedef struct {
     char queue[256];             // file d'attente en cours, voir lib_queue
     int zones, pause, trace;     // alerte de zone, rappel apres deux heures, parcours enregistre
     int paroles, ecran;          // 0 non, 1 bandeau, 2 plein ecran ; ecran de veille : 0 non, 1..3 = 2, 5, 10 minutes
+    int gros;                    // gros affichage : 0 non, 1 en roulant, 2 toujours
 } Config;
 extern Config cfg;
 extern char app_dir[256];
@@ -47,7 +48,7 @@ void cfg_save(void);
 #define MAXT 5000
 #define MAXD 500
 #define MAXL 40
-typedef struct { char *path; short dir; unsigned char fav; volatile unsigned char tagged; unsigned int h, h2, h1; int size, plays; char *ti, *ar, *al; } Track;   // ti, ar, al : titre, artiste, album
+typedef struct { char *path; short dir; unsigned char fav; volatile unsigned char tagged; unsigned int h, h2, h1; int size, plays, vu; char *ti, *ar, *al; } Track;   // ti, ar, al : titre, artiste, album ; vu : minute de la derniere ecoute
 typedef struct { char *path; int first, count; } Dir;
 extern Track *tracks; extern int ntracks;
 extern Dir *dirs; extern int ndirs;
@@ -61,6 +62,9 @@ void lib_fav(int t);                                       // ajoute ou retire
 int  lib_find(const char *q, int *out, int max);
 void lib_queue(const char *q, int t);
 int  lib_top(int *out);                                    // les plus ecoutes, 50 au plus
+int  lib_mix_new(void);                                    // compose un mix : favoris, jamais ecoutes, oublies
+int  lib_mix(int *out);                                    // le mix en cours
+#define OUBLI (30 * 1440)                                  // un mois sans l'entendre
 void lib_play(int t);                                      // une ecoute de plus
 void rep_note(void);                                       // retient ou en est la file d'attente en cours
 int  rep_get(const char *q, int t, int *ms);               // piste ou reprendre, -1 si aucune ; t : une piste du dossier pour "D"
@@ -120,6 +124,12 @@ typedef struct {
     unsigned int stamp;                        // change a chaque nouvelle position
 } Gps;
 extern Gps gps;
+enum { NETAPE = 7 }; extern const char *const gps_etape[NETAPE];
+typedef struct { int code[NETAPE]; volatile int fait, essais, usb, etat, lect, satmax, snrmax; int t_fix; } Diag;   // ce que repond la PSP a chaque etape
+extern Diag diag; int etape_ok(int i);
+extern int diag_on; enum { DG_CHARGE, DG_ERREUR, DG_ABSENT, DG_CIEL, DG_FAIBLE, DG_OK };
+int  gps_mode(void);                           // cfg.gps, ou le vrai module pendant un diagnostic
+void diag_open(void); void diag_close(void); void diag_tick(void); int diag_phase(void); int diag_s(void); const char *diag_avis(int l);
 void gps_start(void);
 void gps_stop(void);
 void gps_tick(float dt);                       // interpolation + mode demo (boucle principale)

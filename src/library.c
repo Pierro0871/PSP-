@@ -115,7 +115,8 @@ void lib_fav(int t) {
 }
 
 // ---------- les plus ecoutes, et reprise de chaque disque ----------
-#define ECO_MAGIC 0x314f4345
+#define ECO_MAGIC 0x314f4345                                       // ancien fichier, sans la date
+#define ECO2_MAGIC 0x324f4345
 #define REP_MAGIC 0x31504552
 #define MAXREP 200
 typedef struct { unsigned int q, t; int ms; } Rep; static Rep rep[MAXREP]; static int nrep, rep_neuf, eco_neuf;
@@ -124,7 +125,23 @@ int lib_top(int *out) {
     for (int i = 0; i < ntracks; i++) { if (tracks[i].plays < 1) continue; int k = n < max ? n++ : tracks[l[max - 1]].plays < tracks[i].plays ? max - 1 : -1; if (k < 0) continue; for (; k > 0 && tracks[l[k - 1]].plays < tracks[i].plays; k--) l[k] = l[k - 1]; l[k] = i; }
     if (out) memcpy(out, l, n * sizeof *l); return n;
 }
-void lib_play(int t) { if (t >= 0 && t < ntracks) { tracks[t].plays++; eco_neuf = 1; } }
+void lib_play(int t) { if (t >= 0 && t < ntracks) { tracks[t].plays++; tracks[t].vu = jr_now(); eco_neuf = 1; } }
+// mix : un favori, un jamais ecoute, un oublie, et on recommence ; les morceaux entendus ce mois-ci ne servent qu'a completer
+int lib_mix(int *out) { char p[300]; snprintf(p, sizeof p, "%s/mix.m3u", app_dir); return m3u(p, out, ntracks); }
+int lib_mix_new(void) {
+    int *p = malloc((ntracks * 4 + 1) * sizeof *p), n[4] = {0}, l[40], m = 0, auj = jr_now(), sz = 16, k; if (!p) return 0; srand(sceKernelGetSystemTimeLow());
+    for (int i = 0; i < ntracks; i++) { Track *t = &tracks[i]; int g = t->fav ? 0 : !t->plays ? 1 : abs(auj - t->vu) > OUBLI ? 2 : 3; p[g * ntracks + n[g]++] = i; }
+    for (int g = 0; g < 4; g++) for (int i = n[g] - 1; i > 0; i--) { int *q = p + g * ntracks, j = rand() % (i + 1), t = q[i]; q[i] = q[j]; q[j] = t; }
+    while (m < 40 && m < ntracks) {
+        int g = m % 3; for (int i = 0; i < 2 && !n[g]; i++) g = (g + 1) % 3; if (!n[g]) g = 3;
+        int *q = p + g * ntracks, c = n[g] - 1;
+        if (m) for (int i = c; i >= 0 && i > c - 12; i--) if (!tracks[q[i]].ar[0] || strcmp(tracks[q[i]].ar, tracks[l[m - 1]].ar)) { c = i; break; }       // pas deux fois de suite le meme artiste
+        l[m++] = q[c]; q[c] = q[--n[g]];
+    }
+    free(p); for (int i = 0; i < m; i++) sz += strlen(tracks[l[i]].path) + 2;
+    char *b = malloc(sz); if (!b) return 0; k = sprintf(b, "#EXTM3U\n"); for (int i = 0; i < m; i++) k += sprintf(b + k, "%s\n", tracks[l[i]].path);
+    file_put("mix.m3u", b, k); free(b); return m;
+}
 static unsigned int rep_cle(const char *q, int t) { return q[0] == 'D' ? t >= 0 && t < ntracks ? hraw(dirs[tracks[t].dir].path) : 0 : q[0] ? hraw(q) ^ 0x5a5a : 0; }
 void rep_note(void) {
     int t = au_index, ms = au_pos(); if (t < 0 || t >= ntracks) return; unsigned int c = rep_cle(cfg.queue, t); if (!c) return;
@@ -138,13 +155,14 @@ int rep_get(const char *q, int t, int *ms) {
 }
 static void eco_load(void) {
     char p[300]; int len; snprintf(p, sizeof p, "%s/ecoutes.dat", app_dir); int *b = (int *)slurp(p, &len);
-    if (b && len >= 4 && b[0] == ECO_MAGIC) for (int i = 1; i + 1 < len / 4; i += 2) { int t = by_path(b[i]); if (t >= 0 && b[i + 1] > 0 && b[i + 1] < 1000000) tracks[t].plays = b[i + 1]; } free(b);
+    int pas = b && len >= 4 ? b[0] == ECO2_MAGIC ? 3 : b[0] == ECO_MAGIC ? 2 : 0 : 0;
+    if (pas) for (int i = 1; i + pas <= len / 4; i += pas) { int t = by_path(b[i]); if (t >= 0 && b[i + 1] > 0 && b[i + 1] < 1000000) { tracks[t].plays = b[i + 1]; tracks[t].vu = pas == 3 && b[i + 2] > 0 ? b[i + 2] : 0; } } free(b);
     snprintf(p, sizeof p, "%s/reprises.dat", app_dir); b = (int *)slurp(p, &len);
     if (b && len >= 4 && b[0] == REP_MAGIC) { nrep = (len - 4) / sizeof *rep; if (nrep > MAXREP) nrep = MAXREP; memcpy(rep, b + 1, nrep * sizeof *rep); for (int i = 0; i < nrep; i++) if (rep[i].ms < 0) rep[i].ms = 0; } free(b);
 }
 void lib_save(void) {
-    int *b = malloc((ntracks * 2 + 1) * 4 + sizeof rep + 4), n = 1; if (!b) return;
-    if (eco_neuf) { b[0] = ECO_MAGIC; for (int i = 0; i < ntracks; i++) if (tracks[i].plays) { b[n++] = tracks[i].h; b[n++] = tracks[i].plays; } if (file_put("ecoutes.dat", b, n * 4)) eco_neuf = 0; }
+    int *b = malloc((ntracks * 3 + 1) * 4 + sizeof rep + 4), n = 1; if (!b) return;
+    if (eco_neuf) { b[0] = ECO2_MAGIC; for (int i = 0; i < ntracks; i++) if (tracks[i].plays) { b[n++] = tracks[i].h; b[n++] = tracks[i].plays; b[n++] = tracks[i].vu; } if (file_put("ecoutes.dat", b, n * 4)) eco_neuf = 0; }
     if (rep_neuf) { b[0] = REP_MAGIC; memcpy(b + 1, rep, nrep * sizeof *rep); if (file_put("reprises.dat", b, 4 + nrep * sizeof *rep)) rep_neuf = 0; }
     free(b);
 }
@@ -215,10 +233,10 @@ int lib_find(const char *q, int *out, int max) {
     return n;
 }
 
-// file d'attente, memorisee pour le prochain demarrage : "" tout, "D" dossier, "F" favoris, "P" les plus ecoutes, "L..." liste
+// file d'attente, memorisee pour le prochain demarrage : "" tout, "D" dossier, "F" favoris, "P" les plus ecoutes, "M" mix, "L..." liste
 void lib_queue(const char *q, int t) {
     int *l = malloc((ntracks + 50) * sizeof *l), n = 0; if (q != cfg.queue) rep_note(); if (q != cfg.queue) snprintf(cfg.queue, sizeof cfg.queue, "%s", q);
-    if (l && q[0] == 'F') n = lib_favs(l); else if (l && q[0] == 'P') n = lib_top(l); else if (l && q[0] == 'L') n = m3u(q + 1, l, ntracks);
+    if (l && q[0] == 'F') n = lib_favs(l); else if (l && q[0] == 'P') n = lib_top(l); else if (l && q[0] == 'M') n = lib_mix(l); else if (l && q[0] == 'L') n = m3u(q + 1, l, ntracks);
     if (n) au_queue_list(l, n); else if (q[0] == 'D' && t >= 0) au_queue_dir(tracks[t].dir); else { au_queue_dir(-1); if (q[0]) cfg.queue[0] = 0; }
     free(l);
 }
