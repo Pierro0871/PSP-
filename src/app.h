@@ -1,0 +1,107 @@
+#pragma once
+#include <psptypes.h>
+#include <string.h>
+
+// ---------- fichiers resistants a la mise en veille ----------
+typedef struct { int fd; char path[512]; int pos, size; } MFile;
+int  mf_open(MFile *f, const char *path);
+int  mf_read(MFile *f, void *buf, int n);     // rouvre le fichier apres une veille
+int  mf_seek(MFile *f, int pos);
+void mf_close(MFile *f);
+
+// ---------- reglages ----------
+typedef struct {
+    int theme, car, night;       // night : 0 jour, 1 nuit, 2 auto
+    int scan, eq, shuffle, repeat, autoplay;
+    int gps;                     // 0 arret, 1 PSP-290, 2 demo
+    int mode7, alert, beep, zoom, units;
+    char last[512]; int lastpos;
+    char map[64];
+    int nfav; struct { int x, y; char name[28]; } fav[8];
+    float odo;
+} Config;
+extern Config cfg;
+extern char app_dir[256];
+void cfg_load(void);
+void cfg_save(void);
+
+// ---------- bibliotheque ----------
+typedef struct { char *path; short dir; } Track;
+typedef struct { char *path; int first, count; } Dir;
+extern Track *tracks; extern int ntracks;
+extern Dir *dirs; extern int ndirs;
+void lib_scan(void);
+const char *lib_name(const char *path, char *out, int n); // nom lisible en Latin-1
+void to_latin1(const char *in, char *out, int n);          // UTF-8 (ou Latin-1) vers Latin-1
+
+// ---------- audio ----------
+typedef struct {
+    char title[96], artist[96], album[96], fmt[8];
+    int ms, rate, kbps, ch;
+} TrackInfo;
+extern TrackInfo now;
+extern volatile int au_paused, au_index;       // piste courante (-1 = rien)
+extern short au_vis[1024];                     // 512 derniers echantillons stereo
+void au_init(void);
+void au_play(int track, int ms);
+void au_next(int dir);                         // +1 / -1
+void au_seek(int ms);
+int  au_pos(void);
+void au_toggle(void);
+void au_queue_dir(int dir);                    // -1 = toute la bibliotheque
+void au_reshuffle(void);
+void au_beep(int kind);                        // 1 virage, 2 vitesse
+void au_shutdown(void);
+extern const char *eq_names[6];
+void au_set_eq(int p);
+
+// ---------- GPS ----------
+enum { GPS_OFF, GPS_INIT, GPS_NODEV, GPS_SEARCH, GPS_FIX, GPS_ERROR };
+typedef struct { unsigned char id, elev, snr, used; unsigned short az; } Sat;
+typedef struct {
+    int state, err; const char *errwhere;
+    double lat, lon; float speed, course, alt, hdop;
+    int hh, mm, ss, nsat, nused; Sat sat[32];
+    unsigned int stamp;                        // change a chaque nouvelle position
+} Gps;
+extern Gps gps;
+void gps_start(void);
+void gps_stop(void);
+void gps_tick(float dt);                       // interpolation + mode demo (boucle principale)
+extern int   car_x, car_y;                     // position lissee, unites monde
+extern float car_hdg, car_kmh, trip_km, max_kmh;
+extern int   car_ok;
+
+// ---------- carte ----------
+typedef struct { int x, y; unsigned int name; } Search;
+typedef struct { unsigned int to; unsigned short t, len; unsigned int name; } Edge; // t 1/10 s, len dm
+typedef struct { int x, y; } Node;
+extern int map_ok, map_cx, map_cy, map_nnodes, map_nedges, map_nsearch;
+extern Node *map_nodes; extern unsigned int *map_first; extern Edge *map_edges; extern Search *map_search;
+extern char *map_names;
+int  map_open(const char *path);
+void map_list_next(int dir);                   // carte suivante du dossier maps/
+typedef struct { int cx, cy; float hdg, mpp; int tilt, x0, y0, x1, y1, carx, cary; } View;
+void map_draw(const View *v, int t);
+void map_line(const View *v, int x0, int y0, int x1, int y1, float wm, int wmin, int c); // trait en unites monde
+int  map_point(const View *v, int x, int y, int *sx, int *sy);
+int  map_street(int x, int y, char *name, int n, int *limit); // rue la plus proche
+double world_mpu(int y);                       // metres par unite monde
+void ll_to_world(double lat, double lon, int *x, int *y);
+void world_to_ll(int x, int y, double *lat, double *lon);
+float dist_m(int x0, int y0, int x1, int y1);
+
+// ---------- itineraire ----------
+enum { MV_STRAIGHT, MV_SLIGHT, MV_TURN, MV_SHARP, MV_UTURN, MV_ROUND, MV_ARRIVE };
+typedef struct { int pt; short type, left, exit; const char *name; } Maneuver;
+typedef struct { int x, y; float d; float kmh; } RPoint;
+enum { RT_NONE, RT_BUSY, RT_OK, RT_FAIL, RT_ARRIVED };
+extern volatile int rt_state;
+extern RPoint *rt_pts; extern int rt_n; extern Maneuver *rt_mv; extern int rt_nmv;
+extern float rt_done; extern float rt_total, rt_secs; extern int rt_seg;
+extern char rt_dest[48]; extern int rt_dx, rt_dy;
+void rt_init(void);
+void rt_go(int x, int y, const char *name);
+void rt_stop(void);
+void rt_update(void);
+int  rt_next(float *dist);                     // prochaine manoeuvre, -1 si aucune

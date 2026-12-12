@@ -1,0 +1,28 @@
+name: Compiler l'EBOOT
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer pspdev
+        run: |
+          curl -fsSL -o /tmp/pspdev.tar.gz https://github.com/pspdev/pspdev/releases/download/v20261203/pspdev-ubuntu-latest-x86_64.tar.gz
+          tar -xzf /tmp/pspdev.tar.gz -C "$HOME"
+          echo "PSPDEV=$HOME/pspdev" >> "$GITHUB_ENV"
+          echo "$HOME/pspdev/bin" >> "$GITHUB_PATH"
+      - name: Compiler
+        run: make
+      - name: Preparer la carte memoire
+        run: |
+          mkdir -p dist/PSP/GAME/PROBE/maps
+          cp EBOOT.PBP dist/PSP/GAME/PROBE/
+          cp maps/*.pmp dist/PSP/GAME/PROBE/maps/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PROBE-carte-memoire
+          path: dist

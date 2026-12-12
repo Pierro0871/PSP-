@@ -1,0 +1,8 @@
+maps/cache/
+*.o
+*.elf
+*.prx
+PARAM.SFO
+EBOOT.PBP
+__pycache__/
+dist/

@@ -1,0 +1,140 @@
+// Calcul d'itineraire (A*) et guidage.
+#include <pspkernel.h>
+#include <math.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include "app.h"
+
+#define NAME(e) ((e).name & 0xffffff)
+#define RB(e) ((e).name >> 31)
+volatile int rt_state; RPoint *rt_pts; int rt_n; Maneuver *rt_mv; int rt_nmv;
+float rt_done, rt_total, rt_secs; int rt_seg; char rt_dest[48]; int rt_dx, rt_dy;
+static RPoint *np; static int nn; static Maneuver *nm; static int nnm; static float ntot, nsec;
+static volatile int ready; static SceUID sema; static int sx, sy, ex, ey; static float offt;
+static volatile int cancel;
+
+typedef struct { unsigned int f, n; } H; static H *heap; static int hn, hcap;
+static int hpush(unsigned int f, unsigned int n) {
+    if (hn == hcap) { H *q = realloc(heap, (hcap + 16384) * sizeof *q); if (!q) return -1; heap = q; hcap += 16384; }
+    int i = hn++; while (i && heap[(i - 1) / 2].f > f) { heap[i] = heap[(i - 1) / 2]; i = (i - 1) / 2; } heap[i].f = f; heap[i].n = n; return 0;
+}
+static H hpop(void) {
+    H r = heap[0], l = heap[--hn]; int i = 0;
+    for (;;) { int c = i * 2 + 1; if (c >= hn) break; if (c + 1 < hn && heap[c + 1].f < heap[c].f) c++; if (heap[c].f >= l.f) break; heap[i] = heap[c]; i = c; }
+    heap[i] = l; return r;
+}
+
+static int nearest(int x, int y, int *u, int *e, float *t) {       // troncon le plus proche
+    float best = 1e30f; *u = -1; int win = 8000;
+    for (int pass = 0; pass < 2 && *u < 0; pass++, win = 400000) for (int i = 0; i < map_nnodes; i++) {
+        int dx = map_nodes[i].x - x, dy = map_nodes[i].y - y; if (abs(dx) > win || abs(dy) > win) continue;
+        for (unsigned int k = map_first[i]; k < map_first[i + 1]; k++) {
+            Node *b = &map_nodes[map_edges[k].to]; float bx = b->x - map_nodes[i].x, by = b->y - map_nodes[i].y, q = (-dx * bx - dy * by) / (bx * bx + by * by + .01f);
+            q = q < 0 ? 0 : q > 1 ? 1 : q; float fx = dx + bx * q, fy = dy + by * q, d = fx * fx + fy * fy; if (d < best) { best = d; *u = i; *e = k; *t = q; }
+        }
+    }
+    return *u >= 0;
+}
+static int find_edge(int a, int b) { int r = -1; for (unsigned int k = map_first[a]; k < map_first[a + 1]; k++) if ((int)map_edges[k].to == b && (r < 0 || map_edges[k].t < map_edges[r].t)) r = k; return r; }
+
+static float brg(const RPoint *a, const RPoint *b) { return atan2f(b->x - a->x, a->y - b->y) * 57.29578f; }
+static int branches(int n, int from, int to) {                     // sorties possibles hors trajet
+    int c = 0; for (unsigned int k = map_first[n]; k < map_first[n + 1]; k++) if ((int)map_edges[k].to != from && (int)map_edges[k].to != to) c++; return c;
+}
+
+static int solve(void) {
+    int su, se, du, de, n = map_nnodes; float st, dt; if (!nearest(sx, sy, &su, &se, &st) || !nearest(ex, ey, &du, &de, &dt)) return -1;
+    unsigned int *g = malloc(n * 4), *pr = malloc(n * 4); int ok = -1, goal = -1, dv = map_edges[de].to, sv = map_edges[se].to; int *path = 0;
+    if (!g || !pr) goto out;
+    memset(g, 0xff, n * 4); memset(pr, 0xff, n * 4); hn = 0;
+    float hk = world_mpu(sy) / (130 / 3.6f) * 10 * .98f;             // 1/10 s par unite a 130 km/h
+#define HEUR(i) ((unsigned int)(sqrtf((float)(map_nodes[i].x - ex) * (map_nodes[i].x - ex) + (float)(map_nodes[i].y - ey) * (map_nodes[i].y - ey)) * hk))
+    g[sv] = map_edges[se].t * (1 - st); hpush(g[sv] + HEUR(sv), sv);
+    int back = find_edge(sv, su); if (back >= 0) { g[su] = map_edges[back].t * st; hpush(g[su] + HEUR(su), su); }
+    for (int it = 0; hn && !cancel; it++) {
+        H h = hpop(); int u = h.n; if (h.f > g[u] + HEUR(u) + 1) continue;
+        if (u == du || u == dv) { goal = u; break; }
+        for (unsigned int k = map_first[u]; k < map_first[u + 1]; k++) {
+            unsigned int v = map_edges[k].to, c = g[u] + map_edges[k].t; if (c < g[v]) { g[v] = c; pr[v] = u; if (hpush(c + HEUR(v), v) < 0) goto out; }
+        }
+    }
+    if (goal < 0) goto out;
+    int cnt = 0; for (int i = goal; i != -1; i = pr[i]) cnt++;
+    path = malloc(cnt * sizeof(int)); np = malloc((cnt + 2) * sizeof(RPoint)); nm = malloc((cnt + 2) * sizeof(Maneuver)); if (!path || !np || !nm) goto out;
+    for (int i = goal, k = cnt; i != -1; i = pr[i]) path[--k] = i;
+    Node *a = &map_nodes[su], *b = &map_nodes[sv]; nn = 0;
+    np[0].x = a->x + (b->x - a->x) * st; np[0].y = a->y + (b->y - a->y) * st; np[0].d = 0; np[0].kmh = 30; nn = 1;
+    for (int i = 0; i < cnt; i++) { np[nn].x = map_nodes[path[i]].x; np[nn].y = map_nodes[path[i]].y; np[nn].d = np[nn - 1].d + dist_m(np[nn - 1].x, np[nn - 1].y, np[nn].x, np[nn].y);
+        int e = i ? find_edge(path[i - 1], path[i]) : -1; np[nn].kmh = e >= 0 && map_edges[e].t ? map_edges[e].len * 3.6f / map_edges[e].t : 40; nn++; }
+    a = &map_nodes[du]; b = &map_nodes[dv]; np[nn].x = a->x + (b->x - a->x) * dt; np[nn].y = a->y + (b->y - a->y) * dt; np[nn].kmh = 30;
+    np[nn].d = np[nn - 1].d + dist_m(np[nn - 1].x, np[nn - 1].y, np[nn].x, np[nn].y); nn++;
+    ntot = np[nn - 1].d; nsec = g[goal] / 10.0f; nnm = 0;
+    for (int i = 1; i + 1 < cnt; i++) {                             // i = noeud, point i+1
+        int in = find_edge(path[i - 1], path[i]), ou = find_edge(path[i], path[i + 1]); if (in < 0 || ou < 0) continue;
+        Maneuver *m = &nm[nnm]; m->pt = i + 1; m->exit = 0; m->name = NAME(map_edges[ou]) ? map_names + NAME(map_edges[ou]) : "";
+        int p = i, q = i + 2; while (p > 0 && np[i + 1].d - np[p].d < 18) p--; while (q < nn - 1 && np[q].d - np[i + 1].d < 18) q++;
+        if (RB(map_edges[ou]) && !RB(map_edges[in])) {
+            int j = i + 1, ex_ = 0;
+            for (; j < cnt - 1; j++) {
+                int e = find_edge(path[j], path[j + 1]), leave = e >= 0 && !RB(map_edges[e]);
+                for (unsigned int k = map_first[path[j]]; k < map_first[path[j] + 1]; k++) if (!RB(map_edges[k])) { ex_++; break; }
+                if (leave) { m->name = NAME(map_edges[e]) ? map_names + NAME(map_edges[e]) : ""; break; }
+            }
+            m->type = MV_ROUND; m->left = 0; m->exit = ex_ ? ex_ : 1; nnm++; i = j; continue;
+        }
+        if (!branches(path[i], path[i - 1], path[i + 1])) continue;
+        float an = brg(&np[i + 1], &np[q]) - brg(&np[p], &np[i + 1]); while (an > 180) an -= 360; while (an < -180) an += 360;
+        float ab = fabsf(an); int same = NAME(map_edges[in]) == NAME(map_edges[ou]);
+        if (ab < 28 || (same && ab < 55)) continue;
+        m->left = an < 0; m->type = ab < 55 ? MV_SLIGHT : ab < 120 ? MV_TURN : ab < 160 ? MV_SHARP : MV_UTURN; nnm++;
+    }
+    nm[nnm].pt = nn - 1; nm[nnm].type = MV_ARRIVE; nm[nnm].left = 0; nm[nnm].exit = 0; nm[nnm].name = rt_dest; nnm++;
+    ok = 0;
+out:
+    free(g); free(pr); free(path); free(heap); heap = 0; hcap = hn = 0;
+    if (ok < 0) { free(np); free(nm); np = 0; nm = 0; }
+    return ok;
+}
+static int worker(SceSize a, void *p) { for (;;) { sceKernelWaitSema(sema, 1, 0); ready = solve() == 0 ? 1 : 2; } return 0; }
+
+void rt_init(void) {
+    sema = sceKernelCreateSema("route", 0, 0, 1, 0);
+    SceUID t = sceKernelCreateThread("itineraire", worker, 0x30, 0x8000, PSP_THREAD_ATTR_USER, 0); sceKernelStartThread(t, 0, 0);
+}
+void rt_go(int x, int y, const char *name) {
+    if (rt_state == RT_BUSY) return;
+    if (name != rt_dest) snprintf(rt_dest, sizeof rt_dest, "%s", name);
+    rt_dx = x; rt_dy = y; offt = 0;
+    if (!map_nnodes || !car_ok) { rt_state = RT_FAIL; return; }
+    sx = car_x; sy = car_y; ex = x; ey = y; ready = 0; cancel = 0; rt_state = RT_BUSY; sceKernelSignalSema(sema, 1);
+}
+void rt_stop(void) {
+    if (rt_state == RT_BUSY) { cancel = 1; while (!ready) sceKernelDelayThread(5000); if (ready == 1) { free(np); free(nm); np = 0; nm = 0; } ready = 0; }
+    free(rt_pts); free(rt_mv); rt_pts = 0; rt_mv = 0; rt_n = rt_nmv = 0; rt_state = RT_NONE;
+}
+
+static float scan(int a, int b, int *bs, float *bd) {
+    float best = 1e30f; if (a < 0) a = 0; if (b > rt_n - 1) b = rt_n - 1;
+    for (int i = a; i < b; i++) {
+        float ax = rt_pts[i].x, ay = rt_pts[i].y, bx = rt_pts[i + 1].x - rt_pts[i].x, by = rt_pts[i + 1].y - rt_pts[i].y, px = car_x - rt_pts[i].x, py = car_y - rt_pts[i].y;
+        (void)ax; (void)ay; float t = (px * bx + py * by) / (bx * bx + by * by + .01f); t = t < 0 ? 0 : t > 1 ? 1 : t;
+        float dx = px - bx * t, dy = py - by * t, d = dx * dx + dy * dy; if (d < best) { best = d; *bs = i; *bd = rt_pts[i].d + (rt_pts[i + 1].d - rt_pts[i].d) * t; }
+    }
+    return sqrtf(best) * (float)world_mpu(car_y);
+}
+void rt_update(void) {
+    if (rt_state == RT_BUSY && ready) {
+        if (ready == 1) { free(rt_pts); free(rt_mv); rt_pts = np; rt_mv = nm; rt_n = nn; rt_nmv = nnm; rt_total = ntot; rt_secs = nsec; np = 0; nm = 0; rt_done = 0; rt_seg = 0; rt_state = RT_OK; }
+        else { free(rt_pts); free(rt_mv); rt_pts = 0; rt_mv = 0; rt_n = rt_nmv = 0; rt_state = RT_FAIL; }
+        ready = 0; offt = 0;
+    }
+    if (rt_state != RT_OK) return;
+    if (cfg.gps != 2) {
+        int s = rt_seg; float d = rt_done, off = scan(rt_seg - 3, rt_seg + 60, &s, &d);
+        if (off > 45) off = scan(0, rt_n, &s, &d);
+        if (off < 60) { rt_seg = s; rt_done = d; offt = 0; }
+        else if (car_kmh > 5 && (offt += 1 / 10.0f) > 5) { rt_go(rt_dx, rt_dy, rt_dest); return; }  // sorti du trajet : recalcul
+    }
+    if (rt_total - rt_done < 25) { rt_state = RT_ARRIVED; au_beep(1); }
+}
+int rt_next(float *dist) { for (int i = 0; i < rt_nmv; i++) { float d = rt_pts[rt_mv[i].pt].d - rt_done; if (d > -4) { *dist = d < 0 ? 0 : d; return i; } } return -1; }

@@ -1,0 +1,221 @@
+// Carte vectorielle hors ligne (format .pmp cree par tools/make_map.py), vue 2D ou facon Mode 7.
+#include <pspkernel.h>
+#include <pspiofilemgr.h>
+#include <math.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include "gfx.h"
+#include "app.h"
+
+#define WORLD 268435456.0
+typedef struct { unsigned int key, off, size; } TIdx;
+typedef struct { unsigned int magic, ver, ntiles, o_idx, nnodes, o_nodes, nedges, o_first, o_edges, nsearch, o_search, names, o_names;
+                 int cx, cy, x0, y0, x1, y1, pad[5]; } Hdr;
+typedef struct { unsigned char cls, max; unsigned short n; unsigned int name; short x0, y0, x1, y1; } Way;   // suivi de n x 2 short
+typedef struct { short x, y; unsigned int type, name; } Poi;
+enum { W_WOOD, W_PARK, W_WATER, W_LAND, W_RIVER, W_RAIL, W_MINOR, W_TERT, W_SEC, W_PRIM, W_TRUNK, W_MOTOR, W_POI = 16 };
+#define NCACHE 48
+static struct { unsigned int key, age; unsigned char *d; int size; } cache[NCACHE];
+static unsigned int tickn; static int cache_bytes, budget;
+
+int map_ok, map_cx, map_cy, map_nnodes, map_nedges, map_nsearch;
+Node *map_nodes; unsigned int *map_first; Edge *map_edges; Search *map_search; char *map_names;
+static TIdx *idx; static int nidx; static MFile mf; static unsigned int names_size;
+static const int lz[3] = {14, 11, 8};
+
+double world_mpu(int y) { return 40075016.686 / WORLD / cosh(M_PI * (1 - 2 * y / WORLD)); }
+void ll_to_world(double lat, double lon, int *x, int *y) {
+    double r = lat * M_PI / 180; *x = (lon + 180) / 360 * WORLD; *y = (1 - log(tan(r) + 1 / cos(r)) / M_PI) / 2 * WORLD;
+}
+void world_to_ll(int x, int y, double *lat, double *lon) { *lon = x / WORLD * 360 - 180; *lat = atan(sinh(M_PI * (1 - 2 * y / WORLD))) * 180 / M_PI; }
+static float mpu_f(int y) { static int ly = -999999; static float m; if (abs(y - ly) > 20000) { ly = y; m = world_mpu(y); } return m; }  // evite les doubles logiciels
+float dist_m(int x0, int y0, int x1, int y1) {
+    float m = mpu_f(y0);
+    float dx = x1 - x0, dy = y1 - y0; return sqrtf(dx * dx + dy * dy) * m;
+}
+
+static void drop_cache(void) { for (int i = 0; i < NCACHE; i++) { free(cache[i].d); cache[i].d = 0; } cache_bytes = 0; }
+static void *load(int off, int n) { if (n <= 0 || off + n > mf.size) return 0; void *p = malloc(n); if (p && (mf_seek(&mf, off) < 0 || mf_read(&mf, p, n) != n)) { free(p); p = 0; } return p; }
+
+int map_open(const char *path) {
+    Hdr h;
+    if (map_ok) { map_ok = 0; mf_close(&mf); }
+    drop_cache(); free(idx); free(map_nodes); free(map_first); free(map_edges); free(map_search); free(map_names);
+    idx = 0; map_nodes = 0; map_first = 0; map_edges = 0; map_search = 0; map_names = 0; map_nnodes = map_nedges = map_nsearch = nidx = 0;
+    if (mf_open(&mf, path) < 0) return -1;
+    if (mf_read(&mf, &h, sizeof h) != sizeof h || h.magic != 0x32504d50 || h.ver != 1) { mf_close(&mf); return -1; }
+    idx = load(h.o_idx, h.ntiles * sizeof *idx); map_names = load(h.o_names, h.names);
+    if (!idx || !map_names) { mf_close(&mf); return -1; }
+    nidx = h.ntiles; names_size = h.names; map_names[names_size - 1] = 0; map_cx = h.cx; map_cy = h.cy;
+    if ((map_search = load(h.o_search, h.nsearch * sizeof *map_search))) map_nsearch = h.nsearch;
+    map_nodes = load(h.o_nodes, h.nnodes * sizeof *map_nodes); map_first = load(h.o_first, (h.nnodes + 1) * 4); map_edges = load(h.o_edges, h.nedges * sizeof *map_edges);
+    if (map_nodes && map_first && map_edges) { map_nnodes = h.nnodes; map_nedges = h.nedges; }
+    else { free(map_nodes); free(map_first); free(map_edges); map_nodes = 0; map_first = 0; map_edges = 0; }
+    int fr = sceKernelTotalFreeMemSize(); budget = fr > 24000000 ? 8000000 : 3000000;
+    map_ok = 1; return 0;
+}
+
+void map_list_next(int dir) {
+    static char names[32][64]; int n = 0, cur = -1; char p[400]; SceIoDirent e;
+    snprintf(p, sizeof p, "%s/maps", app_dir); SceUID d = sceIoDopen(p); if (d < 0) return;
+    memset(&e, 0, sizeof e);
+    while (sceIoDread(d, &e) > 0 && n < 32) {
+        const char *x = strrchr(e.d_name, '.');
+        if (e.d_name[0] != '.' && x && !strcasecmp(x, ".pmp") && strlen(e.d_name) < 64) { strcpy(names[n], e.d_name); if (!strcmp(e.d_name, cfg.map)) cur = n; n++; }
+        memset(&e, 0, sizeof e);
+    }
+    sceIoDclose(d);
+    if (!n) { cfg.map[0] = 0; return; }
+    if (cur < 0) cur = 0; else cur = (cur + dir + n) % n;
+    strcpy(cfg.map, names[cur]); snprintf(p, sizeof p, "%s/maps/%s", app_dir, names[cur]); map_open(p);
+}
+
+static unsigned char *tile(int l, int x, int y, int *loads) {
+    unsigned int key = (unsigned)l << 28 | x << 14 | y; int a = 0, b = nidx - 1, f = -1;
+    for (int i = 0; i < NCACHE; i++) if (cache[i].d && cache[i].key == key) { cache[i].age = tickn; return cache[i].d; }
+    while (a <= b) { int m = (a + b) / 2; if (idx[m].key == key) { f = m; break; } if (idx[m].key < key) a = m + 1; else b = m - 1; }
+    if (f < 0 || *loads <= 0) return 0;
+    (*loads)--;
+    for (;;) {                                                   // libere la plus ancienne si besoin
+        int o = -1, slot = -1;
+        for (int i = 0; i < NCACHE; i++) { if (!cache[i].d) slot = i; else if (cache[i].age != tickn && (o < 0 || cache[i].age < cache[o].age)) o = i; }
+        if (slot >= 0 && (cache_bytes + (int)idx[f].size < budget || o < 0)) {
+            unsigned char *d = load(idx[f].off, idx[f].size); if (!d) return 0;
+            cache[slot].d = d; cache[slot].key = key; cache[slot].age = tickn; cache[slot].size = idx[f].size; cache_bytes += idx[f].size; return d;
+        }
+        if (o < 0) return 0;
+        cache_bytes -= cache[o].size; free(cache[o].d); cache[o].d = 0;
+    }
+}
+
+// ---------- projection ----------
+#define D0 70.0f                 // recul de la camera en pixels
+#define ZN 38.0f
+#define ZF 520.0f
+static struct { float ca, sa, sc, hy; const View *v; } P;
+static void setup(const View *v) {
+    float h = v->hdg / 57.29578f; P.ca = cosf(h); P.sa = sinf(h); P.sc = mpu_f(v->cy) / v->mpp; P.v = v;
+    P.hy = v->y0 + (v->cary - v->y0) * .12f;
+}
+static inline void rot(float dx, float dy, float *rx, float *ry) { *rx = (dx * P.ca + dy * P.sa) * P.sc; *ry = (dy * P.ca - dx * P.sa) * P.sc; }
+static inline void persp(float rx, float z, int *sx, int *sy) { float k = D0 / z; *sx = P.v->carx + rx * k; *sy = P.hy + (P.v->cary - P.hy) * k; }
+static void seg(float ax, float ay, float bx, float by, float wpx, int wmin, int add, int c) {
+    int x0, y0, x1, y1; float w = wpx;
+    if (P.v->tilt) {
+        float za = D0 - ay, zb = D0 - by;
+        if ((za < ZN && zb < ZN) || (za > ZF && zb > ZF)) return;
+        if (za < ZN) { float t = (ZN - za) / (zb - za); ax += (bx - ax) * t; za = ZN; } else if (zb < ZN) { float t = (ZN - zb) / (za - zb); bx += (ax - bx) * t; zb = ZN; }
+        persp(ax, za, &x0, &y0); persp(bx, zb, &x1, &y1); w *= D0 * 2 / (za + zb);
+        if (w < .45f && add == 0 && wmin < 1) return;            // trop loin : on allege
+    } else { x0 = P.v->carx + ax; y0 = P.v->cary + ay; x1 = P.v->carx + bx; y1 = P.v->cary + by; }
+    int iw = w + .5f; if (iw < wmin) iw = wmin; if (iw < 1) iw = 1; if (iw > 13) iw = 13;
+    if (add) { if (iw < 3) return; iw += 2; }
+    line(x0, y0, x1, y1, iw, c);
+}
+void map_line(const View *v, int x0, int y0, int x1, int y1, float wm, int wmin, int c) {
+    float ax, ay, bx, by; setup(v); rot(x0 - v->cx, y0 - v->cy, &ax, &ay); rot(x1 - v->cx, y1 - v->cy, &bx, &by); seg(ax, ay, bx, by, wm / v->mpp, wmin, 0, c);
+}
+int map_point(const View *v, int x, int y, int *sx, int *sy) {
+    float rx, ry; setup(v); rot(x - v->cx, y - v->cy, &rx, &ry);
+    if (v->tilt) { float z = D0 - ry; if (z < ZN || z > ZF) return 0; persp(rx, z, sx, sy); }
+    else { *sx = v->carx + rx; *sy = v->cary + ry; }
+    return *sx >= v->x0 && *sx < v->x1 && *sy >= v->y0 && *sy < v->y1;
+}
+
+static void fill(const short *p, int n, float tx, float ty, float k, int c) {
+    static float q[1100]; static short o[2300]; int m = 0;
+    if (n > 500) n = 500;
+    for (int i = 0; i < n; i++) rot(p[i * 2] * k + tx, p[i * 2 + 1] * k + ty, &q[i * 2], &q[i * 2 + 1]);
+    if (!P.v->tilt) { for (int i = 0; i < n; i++) { float a = P.v->carx + q[i * 2], b = P.v->cary + q[i * 2 + 1]; o[i * 2] = a < -9999 ? -9999 : a > 9999 ? 9999 : a; o[i * 2 + 1] = b < -9999 ? -9999 : b > 9999 ? 9999 : b; } m = n; }
+    else for (int i = 0, j = n - 1; i < n; j = i++) {            // decoupe au plan proche
+        float za = D0 - q[j * 2 + 1], zb = D0 - q[i * 2 + 1], xa = q[j * 2], xb = q[i * 2]; int x, y;
+        if ((za < ZN) != (zb < ZN)) { float t = (ZN - za) / (zb - za); persp(xa + (xb - xa) * t, ZN, &x, &y); o[m * 2] = x; o[m++ * 2 + 1] = y; }
+        if (zb >= ZN) { persp(xb, zb, &x, &y); o[m * 2] = x < -9999 ? -9999 : x > 9999 ? 9999 : x; o[m++ * 2 + 1] = y; }
+    }
+    if (m > 2) poly(o, m, c);
+}
+
+static void inv(float rx, float ry, float *wx, float *wy) { *wx = (rx * P.ca - ry * P.sa) / P.sc; *wy = (rx * P.sa + ry * P.ca) / P.sc; }
+
+void map_draw(const View *v, int t) {
+    static const unsigned char col[12] = {M_WOOD, M_PARK, M_WATER, M_LAND, M_WATER, M_RAIL, M_MINOR, M_TERT, M_SEC, M_PRIM, M_TRUNK, M_MOTOR};
+    static const unsigned char wm[12] = {0, 0, 0, 0, 9, 3, 6, 8, 9, 11, 13, 17};
+    static const signed char wmin[12] = {0, 0, 0, 0, 1, 0, 0, 1, 1, 2, 2, 2};
+    int ox = v->x0, oy = v->y0; tickn++; setup(v);
+    clip_set(v->x0, v->y0, v->x1, v->y1);
+    if (v->tilt) {
+        int hz = P.hy + (v->cary - P.hy) * D0 / ZF;
+        for (int y = oy; y < hz; y++) hline(ox, v->x1 - 1, y, SKY(8 + (y - oy) * 6 / (hz - oy + 1)));
+        for (int i = 0; i < v->x1 - ox; i++) { int hh = 2 + ((i + (int)v->hdg * 3) * 7919 >> 4 & 3); for (int k = 0; k < hh; k++) px(ox + i, hz - 1 - k, SKY(4)); }
+        oy = hz;
+    }
+    rect(ox, oy, v->x1 - ox, v->y1 - oy, M_LAND);
+    if (!map_ok) { clip_reset(); return; }
+    // zone visible en coordonnees monde
+    float lx = 1e12f, ly = 1e12f, hx = -1e12f, hy = -1e12f; float cr[4][2];
+    if (v->tilt) { float zn = ZN, zf = ZF, hw = (v->x1 - v->x0) / 2 + 4; cr[0][0] = -hw * zn / D0; cr[0][1] = D0 - zn; cr[1][0] = -cr[0][0]; cr[1][1] = D0 - zn; cr[2][0] = -hw * zf / D0; cr[2][1] = D0 - zf; cr[3][0] = -cr[2][0]; cr[3][1] = D0 - zf; }
+    else for (int i = 0; i < 4; i++) { cr[i][0] = (i & 1 ? v->x1 : v->x0) - v->carx; cr[i][1] = (i & 2 ? v->y1 : v->y0) - v->cary; }
+    for (int i = 0; i < 4; i++) { float x, y; inv(cr[i][0], cr[i][1], &x, &y); if (x < lx) lx = x; if (x > hx) hx = x; if (y < ly) ly = y; if (y > hy) hy = y; }
+    int lod = v->mpp < (v->tilt ? 4.5f : 9) ? 0 : v->mpp < 60 ? 1 : 2, sh = 28 - lz[lod]; float k = 1 << (sh - 14);
+    int ax = (v->cx + (int)lx) >> sh, bx = (v->cx + (int)hx) >> sh, ay = (v->cy + (int)ly) >> sh, by = (v->cy + (int)hy) >> sh, loads = 2;
+    static struct { unsigned char *d; float tx, ty, x0, y0, x1, y1; } T_[40]; int nt = 0, mx = v->cx >> sh, my = v->cy >> sh;
+    for (int r = 0; r < 8 && nt < 40; r++) for (int y = my - r; y <= my + r; y++) for (int x = mx - r; x <= mx + r; x++) {   // du centre vers l'exterieur
+        if ((abs(x - mx) != r && abs(y - my) != r) || x < ax || x > bx || y < ay || y > by || nt >= 40 || x < 0 || y < 0) continue;
+        float wx = (x << sh) - v->cx, wy = (y << sh) - v->cy;
+        if (v->tilt) {                                           // hors du cone de vision ?
+            float rx, ry, half = (1 << sh) * .5f, rad = half * 1.42f * P.sc; rot(wx + half, wy + half, &rx, &ry); float z = D0 - ry;
+            if (z + rad < ZN || z - rad > ZF || fabsf(rx) - rad * 2 > (z > 0 ? z : 0) * 124 / D0) continue;
+        }
+        unsigned char *d = tile(lod, x, y, &loads); if (!d) continue;
+        T_[nt].d = d; T_[nt].tx = wx; T_[nt].ty = wy; T_[nt].x0 = (lx - wx) / k; T_[nt].y0 = (ly - wy) / k; T_[nt].x1 = (hx - wx) / k; T_[nt].y1 = (hy - wy) / k; nt++;
+    }
+    for (int pass = 0; pass < 3; pass++) for (int c = pass ? (pass == 1 ? W_MINOR : W_RIVER) : 0; c <= (pass ? W_MOTOR : W_LAND); c++) {
+        if (pass == 1 && v->tilt && c == W_MINOR && v->mpp > 2) continue;
+        for (int i = 0; i < nt; i++) {
+            const unsigned int *off = (unsigned int *)(T_[i].d + 4); const unsigned char *p = T_[i].d + off[c], *e = T_[i].d + off[c + 1];
+            while (p < e) {
+                const Way *w = (Way *)p; const short *q = (short *)(p + sizeof(Way)); p += sizeof(Way) + w->n * 4;
+                if (w->x1 < T_[i].x0 || w->x0 > T_[i].x1 || w->y1 < T_[i].y0 || w->y0 > T_[i].y1) continue;
+                if (!pass) { fill(q, w->n, T_[i].tx, T_[i].ty, k, col[c]); continue; }
+                float px0, py0, px1, py1, wd = wm[c] / v->mpp; rot(q[0] * k + T_[i].tx, q[1] * k + T_[i].ty, &px0, &py0);
+                for (int j = 1; j < w->n; j++) { rot(q[j * 2] * k + T_[i].tx, q[j * 2 + 1] * k + T_[i].ty, &px1, &py1);
+                    seg(px0, py0, px1, py1, wd, wmin[c], pass == 1, pass == 1 ? M_CASE : col[c]); px0 = px1; py0 = py1; }
+            }
+        }
+    }
+    // etiquettes : villes et stations-service
+    struct { short x0, y0, x1, y1; } used[14]; int nu = 0;
+    for (int ty = 1; ty <= 8; ty++) for (int i = 0; i < nt; i++) {
+        const unsigned int *off = (unsigned int *)(T_[i].d + 4); const Poi *q = (Poi *)(T_[i].d + off[16]); int n = ((unsigned short *)T_[i].d)[1];
+        for (int j = 0; j < n && nu < 14; j++) if ((int)q[j].type == ty) {
+            float rx, ry; int sx, sy; rot(q[j].x * k + T_[i].tx, q[j].y * k + T_[i].ty, &rx, &ry);
+            if (v->tilt) { float z = D0 - ry; if (z < ZN || z > ZF * .6f) continue; persp(rx, z, &sx, &sy); } else { sx = v->carx + rx; sy = v->cary + ry; }
+            if (sx < v->x0 || sx >= v->x1 || sy < oy + 3 || sy >= v->y1) continue;
+            const char *s = q[j].name < names_size ? map_names + q[j].name : ""; int w = ty == 8 ? 11 : w3(s), x = sx - w / 2, y = sy - 3, hit = 0;
+            for (int u = 0; u < nu; u++) if (x < used[u].x1 + 3 && x + w + 3 > used[u].x0 && y < used[u].y1 + 3 && y + 9 > used[u].y0) hit = 1;
+            if (hit) continue;
+            used[nu].x0 = x; used[nu].x1 = x + w; used[nu].y0 = y; used[nu++].y1 = y + (ty == 8 ? 11 : 6);
+            if (ty == 8) { rect(x - 1, y - 1, 13, 13, K); spr_tint(&spr_ic_fuel, x, y, Y(5), N(1), 0, 1); }
+            else { for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) if (a || b) text3(x + a, y + b, s, K); text3(x, y, s, ty == 1 ? Y(6) : M_LABEL); }
+        }
+    }
+    clip_reset();
+}
+
+int map_street(int x, int y, char *name, int n, int *limit) {
+    name[0] = 0; *limit = 0; int l = 1; if (!map_ok) return 0;
+    unsigned char *d = tile(0, x >> 14, y >> 14, &l); if (!d) return 0;
+    const unsigned int *off = (unsigned int *)(d + 4); const unsigned char *p = d + off[W_MINOR], *e = d + off[W_POI];
+    float mpu = mpu_f(y), best = 28 / mpu, px0 = x & 16383, py0 = y & 16383; best *= best; const Way *bw = 0; int m = 28 / mpu;
+    while (p < e) {
+        const Way *w = (Way *)p; const short *q = (short *)(p + sizeof(Way)); p += sizeof(Way) + w->n * 4;
+        if (w->x1 + m < px0 || w->x0 - m > px0 || w->y1 + m < py0 || w->y0 - m > py0) continue;
+        for (int i = 1; i < w->n; i++) {
+            float ax = q[i * 2 - 2], ay = q[i * 2 - 1], bx = q[i * 2] - ax, by = q[i * 2 + 1] - ay, t = ((px0 - ax) * bx + (py0 - ay) * by) / (bx * bx + by * by + .001f);
+            t = t < 0 ? 0 : t > 1 ? 1 : t; float ex = px0 - ax - bx * t, ey = py0 - ay - by * t, dd = ex * ex + ey * ey; if (dd < best) { best = dd; bw = w; }
+        }
+    }
+    if (!bw) return 0;
+    if (bw->name && bw->name < names_size) snprintf(name, n, "%s", map_names + bw->name);
+    *limit = bw->max; return 1;
+}
