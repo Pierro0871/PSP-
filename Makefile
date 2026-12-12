@@ -3,6 +3,8 @@ OBJS = src/main.o src/gfx.o src/ui.o src/audio.o src/util.o src/library.o src/jo
 CFLAGS = -O2 -G0 -Wall -Wno-misleading-indentation -Wno-unused-const-variable -Wno-unused-variable -Wno-unused-function -Wno-parentheses
 LIBS = -lpspgu -lpspaudio -lpsprtc -lpsppower -lpsputility -lpspusb -lpspusbgps -lm
 BUILD_PRX = 1
+# signe l'appli : sans cela, une PSP sans custom firmware actif annonce des donnees endommagees
+ENCRYPT = 1
 PSP_FW_VERSION = 600
 EXTRA_TARGETS = EBOOT.PBP
 PSP_EBOOT_TITLE = PROBE

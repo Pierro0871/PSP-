@@ -17,6 +17,8 @@ jobs:
           echo "$HOME/pspdev/bin" >> "$GITHUB_PATH"
       - name: Compiler
         run: make
+      - name: Verifier la signature
+        run: python3 -c "d=open('EBOOT.PBP','rb').read(); o=int.from_bytes(d[32:36],'little'); print(d[o:o+4]); assert d[:4]==b'\\0PBP' and d[o:o+4]==b'~PSP'"
       - name: Tester sur une PSP simulee
         run: make -C test
       - uses: actions/upload-artifact@v4
