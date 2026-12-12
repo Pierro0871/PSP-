@@ -98,7 +98,7 @@ static void essai1(void) {                                     // ancien fichier
     for (int i = 0; i < ntracks; i++) {                        // le titre affiche suit bien la piste
         int g = au_gen; appui(RIGHT); attend(.6f); char n[96]; lib_name(tracks[au_index].path, n, 96);
         CHECK(au_gen != g && !strcmp(now.path, tracks[au_index].path), "piste %d : %s / %s", au_index, now.title, now.artist);
-        if (!strcmp(now.fmt, "FLAC")) { attend(.5f); CHECK(now.artlen > 0 && cover_ok, "pochette lue dans le FLAC"); appui(L1); appui(L1); appui(PSP_CTRL_SELECT); appui(PSP_CTRL_SELECT); attend(.3f); photo("04_flac"); appui(PSP_CTRL_SELECT); appui(R1); appui(R1); }
+        if (!strcmp(now.fmt, "FLAC")) { attend(.5f); CHECK(now.artlen > 0 && cover_ok, "pochette lue dans le FLAC"); appui(L1); appui(L1); appui(PSP_CTRL_SELECT); appui(PSP_CTRL_SELECT); attend(5); photo("04_flac"); appui(PSP_CTRL_SELECT); appui(R1); appui(R1); }
     }
     // volume route, sur le morceau faible
     for (int i = 0; i < ntracks && !strstr(now.path, "faible"); i++) { appui(RIGHT); attend(.4f); }
@@ -106,7 +106,7 @@ static void essai1(void) {                                     // ancien fichier
     CHECK(a > 0 && b / a > 2 && b / a < 4 && peak_out < 32767, "volume route : passage faible x%.1f, crete %d", b / a, peak_out);
     for (int i = 0; i < ntracks && !strstr(now.path, "fort"); i++) { appui(RIGHT); attend(.4f); }
     attend(1); peak_out = 0; cfg.loud = 0; attend(1.5f); a = niveau(1.5f); cfg.loud = 1; attend(1.5f); b = niveau(1.5f); CHECK(b / a > .9 && b / a < 1.5 && peak_out < 32768, "volume route : morceau deja a 65 %% x%.2f, crete %d", b / a, peak_out);
-    cfg.loud = 0;
+    cfg.loud = 0; cfg.repeat = 2;                              // un seul morceau en boucle : pas de bulle sur les images
     // compteur
     int m0 = cfg.odo * 1000 + cfg.odom; gkmh = 90; gcap = 80; attend(40); gkmh = 0; attend(4); int m1 = cfg.odo * 1000 + cfg.odom;
     CHECK(abs(m1 - m0 - 1000) < 80, "compteur a 60 000 km : 40 s a 90 km/h = %d m", m1 - m0);
@@ -125,10 +125,10 @@ static void essai1(void) {                                     // ancien fichier
     }
     CHECK(nd + nl >= 2, "a contresens, 5 departs : %d demi-tours, %d autres chemins", nd, nl); glat = 51.5079; glon = -0.1281; attend(1.5f); rt_go(rt_dx, rt_dy, rt_dest); attend(.1f); jusqua(RT_OK, 20);
     suit = 1; gkmh = 45; attend(4); photo("07_carte"); appui(R1); attend(.5f); photo("08_bord"); appui(TRI); attend(.3f); photo("09_bord2");
-    appui(X); appui(X); CHECK(cfg.fuelm < 100, "plein note"); attend(.3f); appui(R1); appui(R1);
+    appui(X); appui(X); CHECK(cfg.fuelm < 100, "plein note"); attend(4.5f); appui(R1); appui(R1);
     float dist = 9999; for (int i = 0; i < 1500 && dist > 110; i++) { attend(.05f); if (rt_state != RT_OK) break; rt_next(&dist); } photo("10_k7_guidage");
     appui(L1); appui(PSP_CTRL_SELECT); attend(.2f); photo("11_nuit"); appui(O); attend(.2f);
-    gkmh = 70; CHECK(jusqua(RT_ARRIVED, 400), "arrivee a destination"); attend(1); photo("12_arrivee"); CHECK(!cfg.going, "rien a reprendre apres l'arrivee"); gkmh = suit = 0; attend(9);
+    gkmh = 70; CHECK(jusqua(RT_ARRIVED, 400), "arrivee a destination"); attend(1); photo("12_arrivee"); CHECK(!cfg.going, "rien a reprendre apres l'arrivee"); gkmh = suit = 0; attend(9); cfg.repeat = 1;
     // coupure de contact
     au_paused = 0; power = 0; attend(3); CHECK(au_paused && !sleeps, "contact coupe : pause"); photo("13_contact"); power = 1; attend(.5f); CHECK(!au_paused && !sleeps, "le courant revient : la musique reprend");
     power = 0; attend(2); appui(X); attend(32); CHECK(!au_paused && !sleeps, "une touche annule la veille"); power = 1; attend(1); power = 0; attend(31); CHECK(sleeps == 1, "veille au bout de 30 s"); attend(1); CHECK(!au_paused, "la musique repart au reveil"); power = 1;
