@@ -39,8 +39,8 @@ def cassette(Spr):
     s = Spr(112, 70); d = s.d; A = lambda i: 40 + i
     d.rectangle((2, 0, 109, 69), fill=K); d.rectangle((0, 2, 111, 67), fill=K); d.rectangle((2, 2, 109, 67), fill=N(2)); d.rectangle((1, 3, 110, 66), fill=N(2))
     d.line([(3, 2), (108, 2)], fill=N(4)); d.line([(1, 4), (1, 65)], fill=N(3)); d.line([(3, 67), (108, 67)], fill=N(1))
-    d.rectangle((7, 6, 104, 51), fill=N(7)); d.rectangle((7, 6, 104, 7), fill=N(5)); d.rectangle((7, 23, 104, 51), fill=A(4))
-    for i, c in enumerate((A(5), Y(5), Y(6), B(5), B(4))): d.rectangle((7, 24 + i * 5, 104, 27 + i * 5), fill=c)
+    d.rectangle((7, 6, 104, 51), fill=N(7)); d.rectangle((7, 6, 104, 7), fill=N(5)); d.rectangle((7, 23, 104, 51), fill=N(6))
+    for i, c in enumerate((R(4), R(4), N(6), N(6), R(4))): d.rectangle((7, 24 + i * 5, 104, 27 + i * 5), fill=c)
     d.line([(11, 19), (100, 19)], fill=N(5))
     d.rectangle((20, 25, 91, 46), fill=K); d.rectangle((21, 26, 90, 45), fill=N(1)); d.rectangle((42, 28, 69, 43), fill=T(0)); d.rectangle((43, 29, 68, 42), fill=B(0))
     for x in (31, 80): d.ellipse((x - 9, 27, x + 9, 45), fill=K); d.ellipse((x - 8, 28, x + 8, 44), fill=N(6))

@@ -159,7 +159,7 @@ void map_draw(const View *v, int t) {
     if (v->tilt) {
         int hz = P.hy + (v->cary - P.hy) * D0 / ZF;
         for (int y = oy; y < hz; y++) hline(ox, v->x1 - 1, y, SKY(8 + (y - oy) * 6 / (hz - oy + 1)));
-        for (int i = 0; i < v->x1 - ox; i++) { int hh = 2 + ((i + (int)v->hdg * 3) * 7919 >> 4 & 3); for (int k = 0; k < hh; k++) px(ox + i, hz - 1 - k, SKY(4)); }
+        for (int i = 0; i < v->x1 - ox; i++) { int hh = 2 + ((i + (int)v->hdg * 3) * 7919 >> 4 & 3); for (int k = 0; k < hh; k++) px(ox + i, hz - 1 - k, W(1)); }
         oy = hz;
     }
     ground(ox, oy, v);

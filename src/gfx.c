@@ -95,31 +95,26 @@ static void ramp(int base, int n, const unsigned int *st, int ns) {
 static unsigned char cov[64][3]; static int lt, lc, ln_;
 void gfx_set_cover(const unsigned char c[64][3]) { memcpy(cov, c, sizeof cov); gfx_set_look(lt, lc, ln_); }
 void gfx_set_look(int theme, int car, int night) {
-    static const unsigned int sky[4][6] = {
-        {0x140c3c, 0x3c1464, 0x8c1c78, 0xe04468, 0xfc9048, 0xffdc78},   // Sunset
-        {0x04102c, 0x08305c, 0x0c6c8c, 0x2cb4b0, 0x9ce4b0, 0xfff4c0},   // Lagon
-        {0x0c0404, 0x300c08, 0x6c1c08, 0xb84410, 0xf48820, 0xffd870},   // Ambre
-        {0x02040c, 0x080c24, 0x101c48, 0x243c7c, 0x4c74b4, 0xa8d4f0}};  // Minuit
-    static const unsigned int aa[4][4] = {{0x3a0838, 0xa01878, 0xf848a0, 0xffb8e0}, {0x3c1010, 0xb03c30, 0xff7858, 0xffd0b0},
-        {0x2c1004, 0x904010, 0xf48020, 0xffd890}, {0x180c40, 0x5030a8, 0x9870f8, 0xe0d0ff}};
-    static const unsigned int bb[4][4] = {{0x06203c, 0x0c6c8c, 0x20c8cc, 0xb8fff0}, {0x042c34, 0x08807c, 0x30dca8, 0xd8ffd8},
-        {0x1c0c04, 0x743008, 0xe87818, 0xffe0a0}, {0x061838, 0x1050a0, 0x40a0f8, 0xc8ecff}};
+    static const unsigned int sky[2][6] = {{0x3c70a8, 0x5a8cbc, 0x86aecc, 0xb4ccda, 0xd4dedf, 0xe8e8de}, {0x04060c, 0x070b16, 0x0c1424, 0x162238, 0x243248, 0x3c4858}};   // jour, nuit
+    // retroeclairage des cadrans : vert, ambre, rouge, bleu
+    static const unsigned int aa[4][4] = {{0x0a2016, 0x14623e, 0x36b874, 0xc4ffdc}, {0x2a1404, 0x8a4808, 0xf09820, 0xffe4a0}, {0x2c0806, 0x8c1c14, 0xf04a30, 0xffc8b0}, {0x08182c, 0x1c4c88, 0x4c98e0, 0xd0ecff}};
+    static const unsigned int bb[4][4] = {{0x241404, 0x74440c, 0xe09828, 0xffe8b0}, {0x0a2016, 0x14623e, 0x36b874, 0xc4ffdc}, {0x241404, 0x74440c, 0xe09828, 0xffe8b0}, {0x14181c, 0x4a545c, 0xa4b0b8, 0xf4f8fa}};
     static const unsigned int cars[6][6] = {{0x22060e, 0x5c0c1c, 0xa41424, 0xdc2430, 0xff7058, 0xffd0b8},   // rouge
         {0x1c1c28, 0x545468, 0x9090a4, 0xd0d0dc, 0xf0f0f6, 0xffffff}, {0x060610, 0x10101c, 0x20202e, 0x343446, 0x70708c, 0xc8c8e0},
         {0x060a24, 0x0c1c54, 0x14389c, 0x2060d8, 0x60a8ff, 0xd0ecff}, {0x04180c, 0x083820, 0x0c5c38, 0x188850, 0x60c888, 0xd0ffe0},
         {0x14161c, 0x34383f, 0x646a74, 0x9aa0aa, 0xc8ced6, 0xffffff}};                                     // blanc noir bleu vert argent
-    static const unsigned int day[16] = {0x2c2848, 0x1c5c98, 0x1c4c3c, 0x2c6c44, 0x14102c, 0x7c78a0, 0xb4b0c8, 0xffe070,
-        0xffa838, 0xff7040, 0xff4878, 0x5c4068, 0x30f0e0, 0x108c98, 0x383458, 0xffffff};
-    static const unsigned int lcd[4][5] = {{0x0c0a24, 0x1a1840, 0x0c7c90, 0x38e8dc, 0xe8fff8}, {0x041c20, 0x0a3034, 0x148468, 0x58f0a8, 0xf0ffe0},
-        {0x180804, 0x2c1408, 0x984008, 0xffa028, 0xfff0b0}, {0x040818, 0x0c1630, 0x1c5090, 0x58b0ff, 0xe8f6ff}};
+    static const unsigned int day[16] = {0x2a2d30, 0x1c4a78, 0x23402c, 0x2e5636, 0x121416, 0x787c80, 0xb0b4b6, 0xf0d878,
+        0xf0a840, 0xe87038, 0xe04848, 0x5a5c60, 0x40c8ff, 0x0c5484, 0x34373a, 0xffffff};
+    static const unsigned int lcd[4][5] = {{0x08140e, 0x10261a, 0x1c6440, 0x44d488, 0xd4ffe0}, {0x180c04, 0x2a1608, 0x8c4808, 0xffa028, 0xfff0b0},
+        {0x180606, 0x2c0c0a, 0x8c2018, 0xff5840, 0xffd8c8}, {0x040c18, 0x0c1a30, 0x1c5090, 0x58b0ff, 0xe8f6ff}};
     lt = theme; lc = car; ln_ = night;
     memcpy(pal, base_pal, sizeof pal); memcpy(pal[160], cov, sizeof cov);
     theme &= 3;
-    ramp(16, 16, sky[theme], 6); ramp(40, 8, aa[theme], 4); ramp(48, 8, bb[theme], 4); ramp(88, 8, cars[car % 6], 6);
+    ramp(16, 16, sky[night != 0], 6); ramp(40, 8, aa[theme], 4); ramp(48, 8, bb[theme], 4); ramp(88, 8, cars[car % 6], 6);
     for (int i = 0; i < 16; i++) hex(96 + i, day[i]);
-    hex(117, 0x3c88c4); hex(118, 0xffe8b0); hex(119, 0x242040);
+    hex(117, 0x3c88c4); hex(118, 0xffe8b0); hex(119, 0x24272a);
     for (int i = 0; i < 5; i++) hex(112 + i, lcd[theme][i]);
-    if (night) for (int i = 1; i < 256; i++) {      // nuit : moins de bleu et de lumiere
+    if (night) for (int i = 1; i < 256; i++) if (i < 16 || i > 31) {      // nuit : moins de bleu et de lumiere
         pal[i][0] = pal[i][0] * 74 / 100; pal[i][1] = pal[i][1] * 65 / 100; pal[i][2] = pal[i][2] * 62 / 100;
     }
 }
@@ -236,7 +231,7 @@ int text8(int x, int y, const char *s, int c) {
 }
 void text8s(int x, int y, const char *s, int c, int sh) { text8(x + 1, y + 1, s, sh); text8(x, y, s, c); }
 void text_big(int x, int y, const char *s, int k, int c) {
-    static const unsigned char gr[10] = {7, 6, 6, 5, 4, 0, 1, 2, 3, 3};
+    static const unsigned char gr[10] = {7, 7, 6, 6, 3, 3, 2, 2, 1, 1};
     for (; *s; s++, x += 8 * k) {
         const unsigned char *g = font8[(unsigned char)*s];
         for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++) if (g[j] >> i & 1)

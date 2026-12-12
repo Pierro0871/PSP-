@@ -16,6 +16,7 @@
 #define G(i) (72 + (i))
 #define T(i) (80 + (i))
 #define C(i) (88 + (i))
+#define W(i) (120 + (i))                        // paysage
 enum { M_LAND = 96, M_WATER, M_WOOD, M_PARK, M_CASE, M_MINOR, M_TERT, M_SEC, M_PRIM, M_TRUNK, M_MOTOR, M_RAIL,
        M_ROUTE, M_ROUTE2, M_GRID, M_LABEL, M_WAVE = 117, M_LINE, M_FOAM };
 extern int gfx_t;                               // compteur d'images (vagues, scintillements)
