@@ -270,10 +270,10 @@ static void v_plasma(void) {                                   // couleur des ca
     static signed char sn[256]; static unsigned char ds[68][120]; static float t; static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     if (!sn[64]) { for (int i = 0; i < 256; i++) sn[i] = sinf(i * 6.2831853f / 256) * 120; for (int y = 0; y < 68; y++) for (int x = 0; x < 120; x++) ds[y][x] = sqrtf((x - 60) * (x - 60) + (y - 34) * (y - 34) * 2.2f) * 2.6f; }
     t += .35f + energy * 1.6f; if (t > 25600) t -= 25600;
-    int a = t, b = t * .62f, c = t * 1.31f, e = 520 + energy * 150;
+    int a = t, b = t * .62f, c = t * 1.31f, e = 440 + energy * 260;
     for (int y = 0; y < 68; y++) {
-        unsigned char *l = fb + y * 2 * STRIDE; int sy = sn[(y * 4 + b) & 255], oy = sn[(y * 3 - a) & 255] / 5;
-        for (int x = 0; x < 120; x++, l += 2) { int v = (sn[(x * 2 + oy + a) & 255] + sy + sn[(x + y * 2 + c) & 255] + sn[(ds[y][x] - a) & 255] + e) / 8, k = (v + bay[y & 3][x & 3]) >> 4; k = k < 0 ? 0 : k > 7 ? 7 : k; l[0] = l[1] = l[STRIDE] = l[STRIDE + 1] = A(k); }
+        unsigned char *l = fb + y * 2 * STRIDE; int sy = sn[(y * 7 + b) & 255], oy = sn[(y * 5 - a) & 255] / 3;
+        for (int x = 0; x < 120; x++, l += 2) { int v = (sn[(x * 4 + oy + a) & 255] + sy + sn[(x * 3 + y * 4 + c) & 255] + sn[(ds[y][x] * 2 - a) & 255] + e) / 7, k = (v + bay[y & 3][x & 3]) >> 4; k = k < 0 ? 0 : k > 7 ? 7 : k; l[0] = l[1] = l[STRIDE] = l[STRIDE + 1] = A(k); }
     }
 }
 static void v_barres(void) {
@@ -313,9 +313,10 @@ static void topbar(void) {
     text3(SW - 54, 3, "GPS", c);
 }
 
+static int grand, gros_ici;                                     // gros affichage voulu ; dessine sur cette image
 static void toast(void) {
     if (toast_t <= 0) return;
-    int k = toast_t > 225 ? 240 - toast_t : toast_t < 15 ? toast_t : 15, y = SH - k * 24 / 15;
+    int k = toast_t > 225 ? 240 - toast_t : toast_t < 15 ? toast_t : 15, y = SH - k * 24 / 15; if (gros_ici && scr == S_K7) y = k * 24 / 15 - 12; else if (gros_ici && scr == S_MAP) y = 78;      // jamais sur la manoeuvre
     toast_t--;
     panel(20, y, 200, 23, N(1)); rect(22, y + 2, 4, 19, A(5)); spr_tint(&spr_ic_cd, 30, y + 6, N(7), B(5), 0, 1);
     text8_fit(46, y + 4, 168, t1, N(7), 240 - toast_t);
@@ -374,7 +375,6 @@ static void facade_neon(int eqt) {                             // autoradio de t
     artiste(8, 106, 28, A(5)); int x = 124; if (favori()) coeur(x, 105, R(6)); x += 11; if (cfg.shuffle) { text3(x, 106, "ALEA", Y(5)); } x += 20; if (au_paused) { if (T / 25 & 1) text3(x, 106, "PAUSE", R(6)); } else if (cfg.repeat) text3(x, 106, cfg.repeat == 2 ? "REP 1" : "REP", Y(5));
     hline(8, 231, 133, N(1)); if (now.ms) { int w = (long long)pos * 223 / now.ms; hline(8, 8 + w, 133, A(6)); rect(8 + w - 1, 132, 3, 3, N(7)); }
 }
-static int grand, gros_ici;                                     // gros affichage voulu ; dessine sur cette image
 static int guide_gros(int y, int loin);
 static void gros_k7(int eqt) {                                  // titre, vitesse et manoeuvre, lisibles d'un coup d'oeil
     char l[4][31], b[64]; gros_ici = 1; rect(0, 11, SW, SH - 11, N(0)); if (vide(20, 30, N(7), N(5))) return;
@@ -1188,7 +1188,7 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     if (hit & (B_L | B_R)) { if (scr == S_SET) cfg_save(); scr = (scr + (hit & B_R ? 1 : NSCREEN - 1)) % NSCREEN; hit = rep = held = 0; }
     if (hit & B_START) au_toggle();
     if (alt > 0) alt--;
-    if (cfg.alert && limit && car_kmh > limit + 5 && alt <= 0) { char b[24]; au_beep(2); alt = 600; if (scr != S_MAP) { sprintf(b, "Limite \xe0 %d", limit); ui_toast(b, street); } }
+    if (cfg.alert && limit && car_kmh > limit + 5 && alt <= 0) { char b[24]; au_beep(2); alt = 600; if (scr != S_MAP && !(gros_ici && scr == S_DASH)) { sprintf(b, "Limite \xe0 %d", limit); ui_toast(b, street); } }
     if (au_gen != seen) { if (seen && scr != S_K7 && !veille) ui_toast(now.title, now.artist); seen = au_gen; }   // apres l'ouverture du fichier : c'est le bon titre
     if (cfg.fuelm && !low && T > 300 && cfg.tank * 1000.0f / cfg.conso - cfg.fuelm / 1000.0f < 60) { low = 1; au_say(V_PLEIN, -1); ui_toast("Pense au plein", "CARTE > TRIANGLE > STATIONS-SERVICE"); }
     if (scr != S_SET) diag_close();

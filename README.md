@@ -21,7 +21,7 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 | Écran | Touches |
 |---|---|
 | Partout | L / R : changer d'écran. START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
-| K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant, intérieur) |
+| K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant, intérieur, oscilloscope, plasma, barres) |
 | DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou mettre le titre en favori une fois le disque ouvert |
 | CARTE | Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
 | BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein, puis journal des trajets, où X montre la trace sur la carte |
@@ -32,6 +32,7 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 - **Favoris** : rond sur K7. Ils se retrouvent en haut de DISQUES et dans `favoris.m3u`.
 - **Listes de lecture** : pose un fichier `.m3u` ou `.m3u8` fait sur PC n'importe où sur la carte. Les morceaux sont retrouvés par leur nom si les chemins du PC ne correspondent pas.
 - **Les plus écoutés** : dans DISQUES, tes 50 titres préférés. Un morceau compte après 30 secondes d'écoute.
+- **Mix automatique** : dans DISQUES. Jusqu'à 40 morceaux, en alternant un favori, un jamais écouté et un oublié (pas entendu depuis un mois). X ouvre le mix en cours, carré en compose un nouveau et le lance.
 - **Reprise par disque** : chaque dossier ou liste retient le morceau et l'endroit où tu l'as quitté (« REPREND 2:31 »).
 - **Paroles** : pose un fichier `.lrc` à côté du morceau, avec le même nom. RÉGLAGES → Paroles : BANDEAU, PLEIN ÉCRAN ou NON.
 - **Fondu** : de 0 à 6 secondes entre deux morceaux (4 au départ).
@@ -42,6 +43,7 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 - **Voix** : « Dans deux cents mètres, tournez à droite ». RÉGLAGES → Guidage sonore : VOIX, BIPS ou MUET. La musique baisse pendant les phrases.
 - **Bandeau** : distance, sens, nom de la rue et manœuvre d'après. Quand deux virages se suivent de près, la voix enchaîne : « tournez à droite, puis tournez à gauche ».
 - **Zones de danger** : une alerte à l'entrée d'une zone large (600 m de large au moins, 2 km hors agglomération, 4 km sur autoroute). La position exacte des radars n'est ni affichée ni enregistrée dans la carte, car les avertisseurs de radars sont interdits en France. Il faut refaire la carte avec la nouvelle version de l'outil. À couper dans RÉGLAGES.
+- **Diagnostic** : RÉGLAGES → Diagnostic GPS. L'appli relance le PSP-290, montre à quelle étape ça bloque, et écrit `PSP/GAME/PROBE/diagnostic.txt`. Ta position n'y figure pas.
 - **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, stations-service, parkings, garages.
 - **Étapes** : choisis un lieu pendant un trajet, l'appli propose de l'ajouter en étape. Quatre au maximum, à retirer avec carré dans « Étapes du trajet ».
 - **Trajet** : RAPIDE, COURT ou SANS AUTOROUTE. Ce dernier évite les autoroutes autant que possible, sans les interdire.
@@ -53,6 +55,7 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 - **Façade** : FORD, ALU ou NEON. **Ambiance** : STUDIO, REFLETS, PLUIE, NEIGE ou BROUILLARD.
 - **Lumière** : avec Éclairage sur AUTO, le décor suit l'heure (aube, plein jour, couchant, nuit), et les phares escamotables se lèvent à la tombée de la nuit.
 - **Intérieur** : le compteur suit la vitesse du GPS. Le régime moteur est **estimé** d'après la vitesse ; sans GPS, son aiguille suit la musique.
+- **Visualiseurs** : oscilloscope, plasma et barres géantes, en plein écran, à la suite des décors de K7 (SELECT). Le titre s'affiche quelques secondes à chaque changement de morceau ou appui.
 - **Écran de veille** : à l'arrêt, sans toucher à rien pendant 2, 5 ou 10 minutes (ou jamais).
 - **Clignotants et feux stop** : ils s'allument avant une manœuvre et au freinage, d'après le GPS.
 - **Plateau tournant** : dans les décors, et automatiquement sur K7 après 30 secondes à l'arrêt ou en pause.
@@ -60,6 +63,7 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 ## Pensé pour la route
 
 - **Guidage partout** : la prochaine manœuvre s'affiche sur tous les écrans. En mode BIPS, le son descend pour la gauche et monte pour la droite.
+- **Gros affichage** : RÉGLAGES → Gros affichage. Sur K7, CARTE et BORD, seulement le titre, la vitesse et la prochaine manœuvre, en très grand. EN ROULANT l'active au-dessus de 12 km/h et le coupe à l'arrêt ; TOUJOURS le garde.
 - **Journal** : les cent derniers trajets faits avec le GPS (date, distance, durée, moyenne, vitesse maxi). `PSP/GAME/PROBE/journal.csv` s'ouvre dans un tableur.
 - **Trace** : chaque trajet est enregistré dans `PSP/GAME/PROBE/traces/`, en GPX. Le fichier s'ouvre sur PC dans la plupart des logiciels de cartes. À couper dans RÉGLAGES → Trace du trajet.
 - **Rappel de pause** : la voix propose une pause après deux heures de conduite, puis toutes les demi-heures. Quinze minutes d'arrêt remettent le compteur à zéro.
@@ -82,7 +86,7 @@ Le fichier `.pmp` arrive dans `maps/`. Copie-le dans `PSP/GAME/PROBE/maps/` sur 
 
 Branche le module sur la prise USB, puis lance l'appli. La première localisation peut prendre plusieurs minutes, dehors et à l'arrêt.
 
-**Sur PSP Street, la compatibilité n'est pas prouvée.** Le vendeur que j'ai consulté annonce seulement les PSP-1000, 2000 et 3000. La Street a bien une prise d'accessoires alimentée, mais je n'ai trouvé aucune confirmation officielle pour le GPS. En cas d'échec, l'écran CARTE affiche un code d'erreur : note-le.
+**Sur PSP Street, la compatibilité n'est pas prouvée.** Le vendeur que j'ai consulté annonce seulement les PSP-1000, 2000 et 3000. La Street a bien une prise d'accessoires alimentée, mais je n'ai trouvé aucune confirmation officielle pour le GPS. En cas d'échec, lance RÉGLAGES → Diagnostic GPS et garde le fichier `diagnostic.txt`.
 
 Sans module, RÉGLAGES → Source GPS → DEMO simule une voiture qui roule sur la carte.
 
