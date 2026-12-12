@@ -36,9 +36,9 @@ unsigned int sceKernelGetSystemTimeLow(void) { return us; }
 int sceCtrlPeekBufferPositive(SceCtrlData *p, int n) { p->Buttons = btn; p->Lx = stickx; p->Ly = sticky; return 1; }
 int scePowerIsPowerOnline(void) { return power; } int scePowerRequestSuspend(void) { sleeps++; if (cbs[1]) cbs[1](0, PSP_POWER_CB_RESUME_COMPLETE, 0); return 0; }
 static int heure = 14; int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d) { int s = us / 1000000; d->year = 2026; d->month = 6; d->day = 15; d->hour = (heure + s / 3600) % 24; d->minute = s / 60 % 60; d->second = s % 60; d->microsecond = 0; return 0; }
-static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc;
+static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc; static volatile int vides;   // blocs muets
 int sceAudioOutputPannedBlocking(int c, int l, int r, void *b) {
-    short *s = b; double bl = 0; for (int i = 0; i < 2048; i++) { bl += (double)s[i] * s[i]; pow_sum += (double)s[i] * s[i]; if (abs(s[i]) > peak_out) peak_out = abs(s[i]); } pow_n += 2048; bl = sqrt(bl / 2048); if (bl < min_bloc) min_bloc = bl;
+    short *s = b; double bl = 0; for (int i = 0; i < 2048; i++) { bl += (double)s[i] * s[i]; pow_sum += (double)s[i] * s[i]; if (abs(s[i]) > peak_out) peak_out = abs(s[i]); } pow_n += 2048; bl = sqrt(bl / 2048); if (bl < min_bloc) min_bloc = bl; if (bl < 1) vides++;
     played += 1024; while (played * 1000000 / 44100 > us) usleep(300); if (played * 1000000 / 44100 + 200000 < us) played = us * 44100 / 1000000; return 0;
 }
 int sceIoOpen(const char *p, int f, int m) { return open(path(p), (f & 2 ? O_WRONLY : O_RDONLY) | (f & 0x200 ? O_CREAT : 0) | (f & 0x400 ? O_TRUNC : 0), 0666); }
@@ -75,7 +75,7 @@ static void attend(float s) { int f = frames + s * 60; while (frames < f) usleep
 static void appui(int b) { btn = b; attend(.07f); btn = 0; attend(.12f); }
 static void photo(const char *n) { snprintf(want, sizeof want, "%s", n); saved = 0; while (!saved) usleep(200); want[0] = 0; }
 static int jusqua(int state, float s) { for (; s > 0 && rt_state != state; s -= .1f) attend(.1f); return rt_state == state; }
-static double niveau(float s) { pow_sum = 0; pow_n = 0; peak_out = 0; attend(s); return sqrt(pow_sum / (pow_n + 1)); }
+static double niveau(float s) { pow_sum = 0; pow_n = 0; peak_out = 0; vides = 0; attend(s); return sqrt(pow_sum / (pow_n + 1)); }
 #define UP PSP_CTRL_UP
 #define DOWN PSP_CTRL_DOWN
 #define LEFT PSP_CTRL_LEFT
@@ -102,7 +102,7 @@ static void essai1(void) {                                     // ancien fichier
     }
     // volume route, sur le morceau faible
     for (int i = 0; i < ntracks && !strstr(now.path, "faible"); i++) { appui(RIGHT); attend(.4f); }
-    cfg.loud = 0; attend(2); double a = niveau(2); cfg.loud = 1; attend(3); double b = niveau(2);
+    cfg.loud = 0; attend(2); double a = niveau(2); int va = vides, pa_ = au_pos(); cfg.loud = 1; attend(3); double b = niveau(2); printf("       faible : %.0f puis %.0f, blocs muets %d et %d, position %d puis %d ms, %s\n", a, b, va, vides, pa_, au_pos(), now.path);
     CHECK(a > 0 && b / a > 2 && b / a < 4 && peak_out < 32767, "volume route : passage faible x%.1f, crete %d", b / a, peak_out);
     for (int i = 0; i < ntracks && !strstr(now.path, "fort"); i++) { appui(RIGHT); attend(.4f); }
     attend(1); peak_out = 0; cfg.loud = 0; attend(1.5f); a = niveau(1.5f); cfg.loud = 1; attend(1.5f); b = niveau(1.5f); CHECK(b / a > .9 && b / a < 1.5 && peak_out < 32768, "volume route : morceau deja a 65 %% x%.2f, crete %d", b / a, peak_out);
