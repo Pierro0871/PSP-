@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
         if (t > 20 && b & ~prev) { prev = b; break; }
         prev = b; ui_boot(t); gfx_present(cfg.scan);
     }
-    gfx_fade(1);
+    gfx_fade(1); if (prev) au_sfx(0);
     if (ntracks) {                                             // reprend la ou on a coupe le contact
         int k = -1;
         for (int i = 0; i < ntracks; i++) if (!strcmp(tracks[i].path, cfg.last)) { k = i; break; }

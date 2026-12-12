@@ -52,6 +52,7 @@ int  au_pos(void);
 void au_toggle(void);
 void au_queue_dir(int dir);                    // -1 = toute la bibliotheque
 void au_reshuffle(void);
+void au_sfx(int kind);                         // sons du lancement : 1 bande, 2 clac, 3 phares, 4 jingle, 5 moteur ; 0 = silence
 void au_beep(int kind);                        // 1 virage, 2 vitesse
 void au_shutdown(void);
 extern const char *eq_names[6];

@@ -326,6 +326,43 @@ static int dec_thread(SceSize a, void *p) {
     return 0;
 }
 
+// ---------- sons du lancement, synthetises ----------
+static volatile int sfx_t[6];
+void au_sfx(int k) { if (k) sfx_t[k] = 1; else for (int i = 0; i < 6; i++) sfx_t[i] = 0; }
+#define HZ(f) ((unsigned)((f) * 97391.55f))
+static void sfx_mix(short *o) {
+    static unsigned ph[8], nz = 1; static float lp;
+    static const float root[4] = {174.61f, 196.0f, 220.0f, 220.0f}; static const float arp[4] = {1, 1.2599f, 1.4983f, 2};
+    for (int k = 1; k < 6; k++) {
+        int t0 = sfx_t[k]; if (!t0) continue;
+        if (t0 == 1) memset(ph, 0, sizeof ph);
+        for (int i = 0; i < BLOCK; i++) {
+            float t = (t0 + i) / 44100.0f, l = 0, r = 0; nz = nz * 1664525 + 1013904223; float w = (int)nz / 2147483648.0f;
+            if (k == 1) { if (t > .85f) { sfx_t[k] = 0; break; } lp += (w - lp) * .12f; l = r = lp * 5200 * (t < .1f ? t * 10 : 1); }             // la cassette glisse
+            else if (k == 2) {                                                                                                              // clac, puis bip de l'afficheur
+                if (t > .5f) { sfx_t[k] = 0; break; } float e = t < .09f ? 1 - t / .09f : 0; ph[0] += HZ(150 - t * 900); l = r = ((int)ph[0] >> 16) * e * .35f + w * 9000 * e * e * e;
+                if (t > .16f && t < .40f) { ph[1] += HZ(t < .28f ? 1318.5f : 1760); l += ph[1] >> 31 ? 1900 : -1900; r = l; }
+            } else if (k == 3) {                                                                                                            // petit moteur des phares
+                if (t > .42f) { sfx_t[k] = 0; break; } ph[2] += HZ(150 + t * 420); float e = t < .34f ? 1 : 0; l = r = (((int)ph[2] >> 16) * .07f + w * 700) * e + (t > .36f ? w * 8000 * (.42f - t) * 16 : 0);
+            } else if (k == 4) {                                                                                                            // jingle synthe : fa, sol, la
+                if (t > 3.2f) { sfx_t[k] = 0; break; }
+                int b = t / .75f; if (b > 3) b = 3; float f = root[b], g = t > 2.3f ? (3.2f - t) / .9f : 1, st = fmodf(t, .125f), bt = fmodf(t, .375f); int n = t / .125f;
+                ph[3] += HZ(f / 2 * (n & 1 ? 2 : 1)); ph[4] += HZ(f * 1.003f); ph[5] += HZ(f * 1.4983f); ph[6] += HZ(f * 1.2599f * .997f); ph[7] += HZ(f * 2 * arp[n & 3]);
+                float s = ((int)ph[3] >> 16) * .13f * (1 - st * 4), c = (((int)ph[4] >> 16) + ((int)ph[5] >> 16) + ((int)ph[6] >> 16)) * .045f, a = (ph[7] >> 31 ? 2600 : -2600) * (1 - st * 6);
+                float d = bt < .08f ? sinf(bt * (520 - bt * 2600)) * 9000 * (1 - bt / .08f) : 0; if (n % 6 == 3) d += w * 5200 * (1 - st * 8);
+                l = (s + c + d + a * (n & 1 ? 1 : .35f)) * g; r = (s + c + d + a * (n & 1 ? .35f : 1)) * g;
+                if (t < .25f) { l += w * 6000 * (1 - t * 4); r += w * 6000 * (1 - t * 4); }                                                 // cymbale du flash
+            } else {                                                                                                                        // coup de gaz, puis passage devant la camera
+                if (t > 1.3f) { sfx_t[k] = 0; break; } float f = t < .45f ? 42 + t * 190 : 128 - (t - .45f) * 50, e = t < .6f ? .5f + t * .8f : (1.3f - t) / .7f;
+                ph[0] += HZ(f); ph[1] += HZ(f * 1.507f); lp += (w - lp) * .2f; float m = (((int)ph[0] >> 16) * .16f + ((int)ph[1] >> 16) * .09f + lp * 9000 * t) * e, pan = t < .5f ? .5f : .5f - (t - .5f) * .55f;
+                l = m * (1.5f - pan); r = m * (.5f + pan);
+            }
+            o[i * 2] = sat(o[i * 2] + (int)l); o[i * 2 + 1] = sat(o[i * 2 + 1] + (int)r);
+        }
+        if (sfx_t[k]) sfx_t[k] = t0 + BLOCK;
+    }
+}
+
 static int out_thread(SceSize a, void *p) {
     static short __attribute__((aligned(64))) blk[2][BLOCK * 2]; int b = 0; float gain = 0;
     int ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, BLOCK, PSP_AUDIO_FORMAT_STEREO);
@@ -339,6 +376,7 @@ static int out_thread(SceSize a, void *p) {
         if (n < BLOCK) memset(o + n * 2, 0, (BLOCK - n) * 4);
         gain = tgt; rd += n;
         memcpy(au_vis, o, sizeof au_vis);
+        sfx_mix(o);
         if (beep_kind) {
             int k = beep_kind, len = k == 1 ? 9000 : 16000;
             for (int i = 0; i < BLOCK && beep_t < len; i++, beep_t++) {

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Dessine tous les sprites pixel art et genere src/assets.h + ICON0/PIC1.
-Necessite Pillow.  Usage : python tools/gen_assets.py"""
+Necessite Pillow et numpy.  Usage : python tools/gen_assets.py"""
 import math, os, re
 from PIL import Image, ImageDraw
 
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import probe_art
+import probe_art, probe3d
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # --- index de palette (identiques a gfx.h) ---
 K = 1
@@ -228,9 +228,12 @@ def main():
         if d[0] == 'E': g = [(0x30, 0x18), (0x0c, 0x18), (0x0c, 0x1e), (0x33, 0)][(0x301, 0x300, 0x302, 0x308).index(ac)] + (0x3f, 0x03, 0x1f, 0x03, 0x3f, 0)   # sans empattement : reste lisible
         ext[i] = list(g)
     FONT = basic + [[0] * 8] * 32 + ext
-    SPR = {'car_rear': probe_art.rear(Spr, wheel_pair), 'mini': probe_art.mini(Spr), 'cassette': probe_art.cassette(Spr)}
-    for i in range(3): SPR[f'rear34_{i}'] = probe_art.rear34(Spr, i * 40); SPR[f'jour_{i}'] = probe_art.front34(Spr, 0, i * 40); SPR[f'nuit_{i}'] = probe_art.front34(Spr, 3, i * 40)
-    for i in (1, 2): SPR[f'phares_{i}'] = probe_art.front34(Spr, i)
+    SPR = {'mini': probe_art.mini(Spr), 'cassette': probe_art.cassette(Spr)}
+    av = lambda up, lit=False: probe3d.shoot(Spr, 35, 30, 144, 64, 56, up=up, lit=lit)
+    SPR.update({'av_0': av(0), 'av_1': av(.5), 'av_2': av(1), 'av_3': av(1, True), 'ar_0': probe3d.shoot(Spr, -35, 30, 144, 64, 56)})
+    for i in range(3):
+        for n, l in (('cote', 0), ('coten', 1)): SPR[f'{n}_{i}'] = probe3d.shoot(Spr, 0, 30, 144, 64, 56, dist=14, cam=1.2, up=l, lit=bool(l), rot=-i * 40)
+    SPR['car_rear'] = probe3d.shoot(Spr, -90, 27, 96, 64, 48, dist=7, cam=1.0)
     SPR.update({'palm': palm(), 'sign': sign(), 'lamp': lamp(), 'skyline': skyline(), 'hills': hills()})
     out = ['/* Genere par tools/gen_assets.py - ne pas modifier */', '#pragma once', 'typedef struct { short w, h; const unsigned char *px; } Sprite;']
     out.append('static const unsigned char font8[256][8] = {' + ','.join('{' + ','.join(map(str, g)) + '}' for g in FONT) + '};')
@@ -243,13 +246,19 @@ def main():
     for n, s in SPR.items():
         out.append(f'static const unsigned char {n}_px[] = {{' + ','.join(map(str, s.im.tobytes())) + '};')
         out.append(f'static const Sprite spr_{n} = {{{s.w},{s.h},{n}_px}};')
+    for n, u, l in (('AV', 'av_2', 'av_3'), ('COTE', 'cote_0', 'coten_0')):     # position des phares, relevee sur les dessins
+        p, q = SPR[u].im, SPR[l].im; pts = sorted((x, y) for y in range(q.height) for x in range(q.width) if q.getpixel((x, y)) == Y(7) and p.getpixel((x, y)) != Y(7))
+        if not pts:                                                              # de profil : bord avant du phare leve
+            o = SPR['cote_0'].im; dif = [(x, y) for y in range(q.height * 2 // 3) for x in range(q.width) if q.getpixel((x, y)) != o.getpixel((x, y))]; x0 = min(x for x, _ in dif); pts = [(x, y + 1) for x, y in dif if x == x0]
+        cut = max(range(1, len(pts)), key=lambda k: pts[k][0] - pts[k - 1][0]) if len(pts) > 1 else 1; grp = (pts[:cut], pts[cut:] or pts)
+        for k, gr in enumerate(grp): out.append(f'#define PHARE_{n}{k}X {sum(x for x, _ in gr) // len(gr)}'); out.append(f'#define PHARE_{n}{k}Y {sum(y for _, y in gr) // len(gr)}')
     out.append('static const unsigned char base_pal[256][3] = {' + ','.join('{%d,%d,%d}' % c for c in PAL) + '};')
     open(os.path.join(ROOT, 'src/assets.h'), 'w', newline='\n').write('\n'.join(out) + '\n')
     # XMB
-    pic = scene(240, 136, 76); paste(pic, SPR['palm'], 8, 50); paste(pic, SPR['palm'], 196, 46); paste(pic, SPR['nuit_0'], 52, 78)
+    pic = scene(240, 136, 76); paste(pic, SPR['palm'], 8, 50); paste(pic, SPR['palm'], 196, 46); paste(pic, SPR['av_3'], 48, 74)
     title(pic, 40, 10, 'PROBE', 4) if 0 else title(pic, 18, 10, 'PROBE', 5)
     rgb(pic).resize((480, 272), Image.NEAREST).save(os.path.join(ROOT, 'PIC1.PNG'))
-    ic = Image.new('P', (144, 80)); sc = scene(144, 80, 44); ic.paste(sc); paste(ic, SPR['jour_0'], 3, 28); title(ic, 12, 5, 'PROBE', 3)
+    ic = Image.new('P', (144, 80)); sc = scene(144, 80, 44); ic.paste(sc); paste(ic, SPR['av_0'], 0, 22); title(ic, 12, 5, 'PROBE', 3)
     rgb(ic).save(os.path.join(ROOT, 'ICON0.PNG'))
     sheet = Image.new('P', (240, 480), N(2)); x = y = rowh = 0
     for n, s in SPR.items():
