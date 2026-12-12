@@ -225,7 +225,8 @@ def main():
         elif d[0] == 'i': g[0] = g[1] = 0
         g[0], g[1] = ACC[ac] if not d[0].isupper() else (ACC[ac][0] | ACC[ac][1], 0)
         if d[0].isupper() and ac in (0x300, 0x301, 0x302): g[0], g[1] = ACC[ac]
-        ext[i] = g
+        if d[0] == 'E': g = [(0x30, 0x18), (0x0c, 0x18), (0x0c, 0x1e), (0x33, 0)][(0x301, 0x300, 0x302, 0x308).index(ac)] + (0x3f, 0x03, 0x1f, 0x03, 0x3f, 0)   # sans empattement : reste lisible
+        ext[i] = list(g)
     FONT = basic + [[0] * 8] * 32 + ext
     SPR = {'car_rear': probe_art.rear(Spr, wheel_pair), 'mini': probe_art.mini(Spr), 'cassette': probe_art.cassette(Spr)}
     for i in range(3): SPR[f'rear34_{i}'] = probe_art.rear34(Spr, .2, i * 40)

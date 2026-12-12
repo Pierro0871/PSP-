@@ -139,7 +139,11 @@ static void scene_cruise(void) {                               // travelling lat
     for (int x = d * 2 % 37 - 37; x < SW; x += 37) px(x, 82 + (x & 3), T(3));
     int b = au_paused ? 0 : energy > .62f;
     spr(fr[(int)(roadpos * 1.7f) % 3], 34, 25 - b);
-    if (isnight) { glow(34 + 12, 44, 14, Y(6), 7); glow(34 + 150, 50, 16, R(6), 5); }
+    if (isnight) {                                             // faisceau trame vers l'avant, feux arriere
+        static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+        for (int x = 0; x < 36; x++) { int s = 36 - x; for (int y = 52 - s / 9; y < 55 + s * 3 / 4; y++) if (2 + x * 8 / 36 > bay[y & 3][x & 3]) px(x, y, Y(6)); }
+        glow(34 + 136, 50, 13, R(6), 5);
+    }
     clip_reset();
 }
 static void scene_tape(void) {                                 // cassette, pochette et grand spectre
@@ -633,9 +637,9 @@ static void scr_set(int hit, int rep) {
     }
     scrollbar(25, 96, NOPT, 8, top);
     if (cur <= O_NIGHT) {                                      // garage : apercu en direct
-        panel(50, 62, 184, 60, K); clip_set(52, 64, 232, 120); for (int y = 64; y < 100; y++) hline(52, 231, y, SKY((y - 64) * (isnight ? 6 : 11) / 36));
-        rect(52, 100, 180, 20, N(1)); for (int i = -8; i <= 8; i++) line(142 + i * 12, 100, 142 + i * 34, 122, 1, A(3)); hline(52, 231, 100, A(5)); hline(52, 231, 106, A(3));
-        spr(isnight ? &spr_front34_3 : &spr_front34_0, 54, 52); if (isnight) { glow(54 + 12, 52 + 31, 13, Y(6), 8); glow(54 + 56, 52 + 32, 13, Y(6), 8); } clip_reset();
+        panel(2, 62, 232, 60, K); clip_set(4, 64, 232, 120); for (int y = 64; y < 100; y++) hline(4, 231, y, SKY((y - 64) * (isnight ? 6 : 11) / 36));
+        rect(4, 100, 228, 20, N(1)); for (int i = -10; i <= 10; i++) line(118 + i * 12, 100, 118 + i * 34, 122, 1, A(3)); hline(4, 231, 100, A(5)); hline(4, 231, 106, A(3));
+        spr(isnight ? &spr_front34_3 : &spr_front34_0, 30, 52); if (isnight) { glow(30 + 12, 52 + 31, 13, Y(6), 8); glow(30 + 56, 52 + 32, 13, Y(6), 8); } clip_reset();
     }
     rect(0, 123, SW, 13, K); text3(4, 127, gps_text(b), gps.state == GPS_FIX ? G(6) : Y(5));
     sprintf(b, "%d IMAGES/S", (int)(fps + .5f)); text3(SW - 4 - w3(b), 127, b, N(4));
@@ -645,7 +649,7 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     static int alt, seen = -2;
     T++; gfx_t = T; spectrum(); cover_tick(); fps += (1 / (dt > .001f ? dt : .001f) - fps) * .05f;
     if (T % 64 == 1) isnight = ui_is_night();
-    if (hit & (B_L | B_R)) { scr = (scr + (hit & B_R ? 1 : NSCREEN - 1)) % NSCREEN; hit = rep = held = 0; }
+    if (hit & (B_L | B_R)) { if (scr == S_SET) cfg_save(); scr = (scr + (hit & B_R ? 1 : NSCREEN - 1)) % NSCREEN; hit = rep = held = 0; }
     if (hit & B_START) au_toggle();
     if (alt > 0) alt--;
     if (cfg.alert && limit && car_kmh > limit + 5 && alt <= 0) { au_beep(2); alt = 600; }
