@@ -27,7 +27,7 @@ jobs:
       - name: Preparer la carte memoire
         run: |
           mkdir -p dist/PSP/GAME/PROBE/maps
-          cp EBOOT.PBP dist/PSP/GAME/PROBE/
+          cp EBOOT.PBP voix.bin dist/PSP/GAME/PROBE/
           cp maps/*.pmp dist/PSP/GAME/PROBE/maps/
       - uses: actions/upload-artifact@v4
         with:

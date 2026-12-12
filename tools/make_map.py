@@ -34,9 +34,10 @@ def overpass(bbox, cache):
     q = f'''[out:json][timeout:240][bbox:{b}];
 (way[highway~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|unclassified|residential|living_street)$"];
 way[natural=water];relation[natural=water];way[waterway~"^(river|canal)$"];way[landuse=forest];way[natural=wood];relation[landuse=forest];relation[natural=wood];
-way[leisure=park];way[railway=rail][!service];node[place~"^(city|town|village|suburb)$"];node[amenity=fuel];way[amenity=fuel];);
+way[leisure=park];way[railway=rail][!service];node[place~"^(city|town|village|suburb)$"];node[amenity=fuel];way[amenity=fuel];relation[type=restriction][restriction];
+nw[shop=car_repair];nw[amenity=parking][access!~"^(private|no|customers|permit|permissive|delivery|employees|residents)$"][parking!~"^(street_side|lane|on_kerb|half_on_kerb|shoulder)$"];);
 out body;>;out skel qt;'''
-    f = os.path.join(cache, re.sub(r'[^0-9.]', '_', b) + '.json')
+    f = os.path.join(cache, re.sub(r'[^0-9.]', '_', b) + '_v2.json')
     if os.path.exists(f): return json.load(open(f, encoding='utf-8'))
     for k in range(9):
         try:
@@ -207,14 +208,14 @@ def build(lat, lon, km, out, cache):
         if hw == W_MOTOR and mx: sp = mx * .95
         if link: sp = min(sp, 50)
         if rb: sp = min(sp, 28)
-        drv.append((ids, ow, sp, nid, hw, rb))
+        drv.append((ids, ow, sp, nid, hw, rb, w['id']))
     # --- graphe routier ---
     use = collections.Counter(i for d in drv for i in set(d[0])); par = {}
     def find(a):
         while par.setdefault(a, a) != a: par[a] = par[par[a]]; a = par[a]
         return a
-    E = []
-    for ids, ow, sp, nid, hw, rb in drv:
+    E = []; nb = collections.defaultdict(set)                                  # nb[voie, carrefour] : points voisins sur cette voie
+    for ids, ow, sp, nid, hw, rb, wid in drv:
         cut = [0] + [i for i in range(1, len(ids) - 1) if use[ids[i]] > 1] + [len(ids) - 1]; kept = []
         for a, b in zip(cut, cut[1:]):
             s = [a + i for i in simplify([nodes[i] for i in ids[a:b + 1]], 3 / M)]; kept += s if not kept else s[1:]
@@ -226,33 +227,50 @@ def build(lat, lon, km, out, cache):
             tm = max(1, min(65535, round(l / sp * 36))); ln = max(1, min(65535, round(l * 10))); nf = nid | (hw << 24) | (rb << 31)
             if ow >= 0: E.append((u, v, tm, ln, nf))
             if ow <= 0: E.append((v, u, tm, ln, nf))
-            par[find(u)] = find(v)
+            par[find(u)] = find(v); nb[wid, u].add(v); nb[wid, v].add(u)
     comp = collections.Counter(find(e[0]) for e in E); big = comp.most_common(1)[0][0] if comp else None
     E = [e for e in E if find(e[0]) == big]; ids = sorted({e[0] for e in E} | {e[1] for e in E}, key=lambda i: (nodes[i][1] >> 12, nodes[i][0])); ix = {n: i for i, n in enumerate(ids)}
     E = sorted((ix[a], ix[b], t, l, nf) for a, b, t, l, nf in E); first = [0] * (len(ids) + 1)
     for e in E: first[e[0] + 1] += 1
     for i in range(len(ids)): first[i + 1] += first[i]
+    # --- interdictions de tourner : (carrefour, d'ou l'on vient, ou l'on ne peut pas aller) ---
+    nxt = collections.defaultdict(set); bans = set()
+    for e in E: nxt[e[0]].add(e[1])
+    for r in rels.values():
+        t = r.get('tags', {}); kind = t.get('restriction', '')
+        if t.get('type') != 'restriction' or not re.match('(no|only)_', kind) or re.search('motorcar|motor_vehicle', t.get('except', '')): continue
+        ro = lambda q, ty: [m['ref'] for m in r['members'] if m['role'] == q and m['type'] == ty]
+        via = ro('via', 'node')
+        if len(via) != 1 or via[0] not in ix: continue                       # un carrefour decrit par une voie entiere est ignore
+        v = ix[via[0]]; fr = {ix[n] for w in ro('from', 'way') for n in nb.get((w, via[0]), ()) if n in ix and v in nxt[ix[n]]}
+        to = {ix[n] for w in ro('to', 'way') for n in nb.get((w, via[0]), ()) if n in ix}
+        if not to: continue
+        for a in fr: bans |= {(v, a, c) for c in (nxt[v] - to if kind[0] == 'o' else nxt[v] & to) if c != a}
+    bans = sorted(bans)
     # --- lieux, stations, index de recherche ---
     places = []; search = []
     for i, t in pois.items():
         x, y = nodes[i]
         if t.get('place') in PLACE and t.get('name'): places.append((x, y, PLACE[t['place']], t['name'], t['place']))
-    fuel = [(nodes[i], t) for i, t in pois.items() if t.get('amenity') == 'fuel']
-    fuel += [(nodes[w['nodes'][0]], w['tags']) for w in ways.values() if w.get('tags', {}).get('amenity') == 'fuel' and w['nodes'][0] in nodes]
+    svc = [(nodes[i], t) for i, t in pois.items()] + [(nodes[w['nodes'][0]], w['tags']) for w in ways.values() if 'tags' in w and w['nodes'][0] in nodes]
     def poi(x, y, ty, nm, lods):
         for l in lods:
             sh = 28 - (14, 11, 8)[l]; tiles[(l << 28 | (x >> sh) << 14 | y >> sh)][1].append(((x & (1 << sh) - 1) >> sh - 14, (y & (1 << sh) - 1) >> sh - 14, ty, nm))
     for x, y, ty, nm, _ in places:
         poi(x, y, ty, names.add(nm), (0, 1, 2) if ty == 1 else (0, 1)); search.append(('V' + fold(nm), x, y))
-    for (x, y), t in fuel:
-        nm = t.get('brand') or t.get('name') or 'Station'; poi(x, y, 8, names.add(nm), (0,)); search.append(('C' + fold(nm), x, y))
+    for (x, y), t in svc:                                      # C carburant, P parking, G garage
+        if t.get('amenity') == 'fuel': ty, c, nm = 8, 'C', t.get('brand') or t.get('name') or 'Station'
+        elif t.get('amenity') == 'parking': ty, c, nm = 9, 'P', ('Parking ' + t['name'] if t.get('name') and 'parking' not in t['name'].lower() else t.get('name', 'Parking')) + {'no': ' gratuit', 'yes': ' payant'}.get(t.get('fee'), '')
+        elif t.get('shop') == 'car_repair': ty, c, nm = 10, 'G', t.get('name') or t.get('brand') or 'Garage'
+        else: continue
+        nm = nm[:50]; poi(x, y, ty, names.add(nm), (0,)); search.append((c + fold(nm), x, y))
     towns = [p for p in places if p[4] != 'suburb'] or places
     w8 = {'city': .25, 'town': .6, 'village': 1, 'suburb': 1}; seen = set()
     for nm, pts in streets.items():
         for x, y in pts:
             c = min(towns, key=lambda p: ((p[0] - x) ** 2 + (p[1] - y) ** 2) * w8[p[4]] ** 2)[3] if towns else ''
             if (nm, c) not in seen: seen.add((nm, c)); search.append(('R' + fold(nm)[:34] + (', ' + fold(c) if c else ''), x, y))
-    search.sort(key=lambda s: ('VRC'.index(s[0][0]), s[0])); sb = [(x, y, names.add(s)) for s, x, y in search]
+    search.sort(key=lambda s: ('VRCPG'.index(s[0][0]), s[0])); sb = [(x, y, names.add(s)) for s, x, y in search]
     if len(names.b) >= 1 << 24: sys.exit('Zone trop grande : reduis le rayon.')
     # --- ecriture ---
     body = bytearray(); idx = []; base = 96
@@ -272,13 +290,13 @@ def build(lat, lon, km, out, cache):
         b += b'\0' * (-len(b) % 4); r = o; parts.append(b); o += len(b); return r
     o_idx = part(b''.join(struct.pack('<III', *i) for i in idx)); o_nodes = part(b''.join(struct.pack('<ii', *nodes[i]) for i in ids))
     o_first = part(struct.pack('<%dI' % len(first), *first)); o_edges = part(b''.join(struct.pack('<IHHI', e[1], *e[2:]) for e in E))
-    o_search = part(b''.join(struct.pack('<iiI', *s) for s in sb)); nsz = len(names.b); o_names = part(bytes(names.b))
-    hdr = struct.pack('<13I6i5i', 0x32504d50, 1, len(idx), o_idx, len(ids), o_nodes, len(E), o_first, o_edges, len(sb), o_search, nsz, o_names, cx, cy, X0, Y0, X1, Y1, 0, 0, 0, 0, 0)
+    o_bans = part(b''.join(struct.pack('<III', *b) for b in bans)); o_search = part(b''.join(struct.pack('<iiI', *s) for s in sb)); nsz = len(names.b); o_names = part(bytes(names.b))
+    hdr = struct.pack('<13I6i5i', 0x32504d50, 1, len(idx), o_idx, len(ids), o_nodes, len(E), o_first, o_edges, len(sb), o_search, nsz, o_names, cx, cy, X0, Y0, X1, Y1, len(bans), o_bans, 0, 0, 0)
     assert len(hdr) == base
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, 'wb') as f: f.write(hdr); f.write(body); [f.write(p) for p in parts]
-    ram = (len(ids) * 20 + len(E) * 12 + nsz + len(sb) * 12) / 1e6
-    print(f'{out} : {os.path.getsize(out) / 1e6:.1f} Mo, {len(ids)} carrefours, {len(E)} troncons, {len(sb)} adresses, ~{ram:.0f} Mo de RAM, {time.time() - t0:.0f} s')
+    ram = (len(ids) * 20 + len(E) * 12 + len(bans) * 12 + nsz + len(sb) * 12) / 1e6
+    print(f'{out} : {os.path.getsize(out) / 1e6:.1f} Mo, {len(ids)} carrefours, {len(E)} troncons, {len(bans)} virages interdits, {len(sb)} adresses, ~{ram:.0f} Mo de RAM, {time.time() - t0:.0f} s')
     if ram > 26: print('ATTENTION : trop gros pour la memoire de la PSP. Reduis --rayon.')
 
 if __name__ == '__main__':

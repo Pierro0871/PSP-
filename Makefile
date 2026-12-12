@@ -1,5 +1,5 @@
 TARGET = probe
-OBJS = src/main.o src/gfx.o src/ui.o src/audio.o src/util.o src/gps.o src/map.o src/route.o src/cover.o
+OBJS = src/main.o src/gfx.o src/ui.o src/audio.o src/util.o src/library.o src/journal.o src/gps.o src/map.o src/route.o src/cover.o
 CFLAGS = -O2 -G0 -Wall -Wno-misleading-indentation -Wno-unused-const-variable -Wno-unused-variable -Wno-unused-function -Wno-parentheses
 LIBS = -lpspgu -lpspaudio -lpsprtc -lpsppower -lpsputility -lpspusb -lpspusbgps -lm
 BUILD_PRX = 1

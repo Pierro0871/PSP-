@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "gfx.h"
+#include "app.h"
 
 static unsigned char __attribute__((aligned(64))) bufs[2][STRIDE * 256];
 static unsigned int __attribute__((aligned(64))) clut[2][256];
@@ -94,6 +95,13 @@ static void ramp(int base, int n, const unsigned int *st, int ns) {
 
 static unsigned char cov[64][3]; static int lt, lc, ln_;
 void gfx_set_cover(const unsigned char c[64][3]) { memcpy(cov, c, sizeof cov); gfx_set_look(lt, lc, ln_); }
+static void paint(void) {                                       // peinture perso : un degrade construit autour de la teinte choisie
+    static const float k[6] = {.15f, .40f, .72f, 1, 1.12f, 1.2f}, w[6] = {0, 0, 0, 0, .38f, .78f}; unsigned int st[6];
+    float h = cfg.hsv[0] / 60.0f, s = cfg.hsv[1] / 100.0f, v = cfg.hsv[2] * 2.55f; int q = (int)h % 6; float f = h - (int)h, a = 1 - s, b = 1 - s * f, c = 1 - s * (1 - f);
+    const float t[6][3] = {{1, c, a}, {b, 1, a}, {a, 1, c}, {a, b, 1}, {c, a, 1}, {1, a, b}};
+    for (int i = 0; i < 6; i++) { st[i] = 0; for (int j = 0; j < 3; j++) { float x = t[q][j] * v * k[i]; if (x > 255) x = 255; st[i] = st[i] << 8 | (int)(x + (255 - x) * w[i]); } }
+    ramp(88, 8, st, 6);
+}
 void gfx_set_look(int theme, int car, int night) {
     static const unsigned int sky[2][6] = {{0x3c70a8, 0x5a8cbc, 0x86aecc, 0xb4ccda, 0xd4dedf, 0xe8e8de}, {0x04060c, 0x070b16, 0x0c1424, 0x162238, 0x243248, 0x3c4858}};   // jour, nuit
     // retroeclairage des cadrans : vert, ambre, rouge, bleu
@@ -110,7 +118,7 @@ void gfx_set_look(int theme, int car, int night) {
     lt = theme; lc = car; ln_ = night;
     memcpy(pal, base_pal, sizeof pal); memcpy(pal[160], cov, sizeof cov);
     theme &= 3;
-    ramp(16, 16, sky[night != 0], 6); ramp(40, 8, aa[theme], 4); ramp(48, 8, bb[theme], 4); ramp(88, 8, cars[car % 6], 6);
+    ramp(16, 16, sky[night != 0], 6); ramp(40, 8, aa[theme], 4); ramp(48, 8, bb[theme], 4); if (car == 6) paint(); else ramp(88, 8, cars[car % 6], 6);
     for (int i = 0; i < 16; i++) hex(96 + i, day[i]);
     hex(117, 0x3c88c4); hex(118, 0xffe8b0); hex(119, 0x24272a);
     for (int i = 0; i < 5; i++) hex(112 + i, lcd[theme][i]);

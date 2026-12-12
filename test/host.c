@@ -36,9 +36,9 @@ unsigned int sceKernelGetSystemTimeLow(void) { return us; }
 int sceCtrlPeekBufferPositive(SceCtrlData *p, int n) { p->Buttons = btn; p->Lx = stickx; p->Ly = sticky; return 1; }
 int scePowerIsPowerOnline(void) { return power; } int scePowerRequestSuspend(void) { sleeps++; if (cbs[1]) cbs[1](0, PSP_POWER_CB_RESUME_COMPLETE, 0); return 0; }
 static int heure = 14; int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d) { int s = us / 1000000; d->year = 2026; d->month = 6; d->day = 15; d->hour = (heure + s / 3600) % 24; d->minute = s / 60 % 60; d->second = s % 60; d->microsecond = 0; return 0; }
-static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out;
+static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc;
 int sceAudioOutputPannedBlocking(int c, int l, int r, void *b) {
-    short *s = b; for (int i = 0; i < 2048; i++) { pow_sum += (double)s[i] * s[i]; if (abs(s[i]) > peak_out) peak_out = abs(s[i]); } pow_n += 2048;
+    short *s = b; double bl = 0; for (int i = 0; i < 2048; i++) { bl += (double)s[i] * s[i]; pow_sum += (double)s[i] * s[i]; if (abs(s[i]) > peak_out) peak_out = abs(s[i]); } pow_n += 2048; bl = sqrt(bl / 2048); if (bl < min_bloc) min_bloc = bl;
     played += 1024; while (played * 1000000 / 44100 > us) usleep(300); if (played * 1000000 / 44100 + 200000 < us) played = us * 44100 / 1000000; return 0;
 }
 int sceIoOpen(const char *p, int f, int m) { return open(path(p), (f & 2 ? O_WRONLY : O_RDONLY) | (f & 0x200 ? O_CREAT : 0) | (f & 0x400 ? O_TRUNC : 0), 0666); }
@@ -46,7 +46,7 @@ int sceIoRead(int f, void *b, int n) { return read(f, b, n); } int sceIoWrite(in
 int sceIoRemove(const char *p) { return unlink(path(p)); } int sceIoRename(const char *a, const char *b) { return rename(path(a), path(b)); }
 static DIR *dirp[16]; static char dpath[16][900];
 int sceIoDopen(const char *p) { for (int i = 0; i < 16; i++) if (!dirp[i]) { if (!(dirp[i] = opendir(path(p)))) return -1; snprintf(dpath[i], 900, "%s", path(p)); return i; } return -1; }
-int sceIoDread(int d, SceIoDirent *e) { struct dirent *q = readdir(dirp[d]); if (!q) return 0; char b[1200]; struct stat st; snprintf(b, sizeof b, "%s/%s", dpath[d], q->d_name); stat(b, &st); e->d_stat.st_mode = S_ISDIR(st.st_mode); snprintf(e->d_name, 256, "%s", q->d_name); return 1; }
+int sceIoDread(int d, SceIoDirent *e) { struct dirent *q = readdir(dirp[d]); if (!q) return 0; char b[1200]; struct stat st; snprintf(b, sizeof b, "%s/%s", dpath[d], q->d_name); stat(b, &st); e->d_stat.st_mode = S_ISDIR(st.st_mode); e->d_stat.st_size = st.st_size; snprintf(e->d_name, 256, "%s", q->d_name); return 1; }
 int sceIoDclose(int d) { closedir(dirp[d]); dirp[d] = 0; return 0; }
 // GPS : roule tout droit, ou suit l'itineraire quand `suit` vaut 1
 static volatile double glat = 51.5079, glon = -0.1281; static volatile float gkmh, gcap; static volatile int gfix = 1, suit;
@@ -90,7 +90,7 @@ static int depart;
 
 static void essai1(void) {                                     // ancien fichier de reglages, musique, guidage, coupure de contact
     attend(6.9f); photo("01_logo"); attend(1.6f); photo("02_k7");
-    CHECK(ntracks == 4, "4 morceaux trouves (%d)", ntracks);
+    CHECK(ntracks == 6, "6 morceaux trouves sur toute la carte, sans les bruitages des jeux (%d)", ntracks);
     CHECK(cfg.odo == 60000 && cfg.nfav == 1 && cfg.theme == 1, "ancien fichier de reglages relu : %d km, %d favori", (int)cfg.odo, cfg.nfav);
     CHECK(cfg.conso == 90 && cfg.tank == 58 && cfg.autooff == 1, "nouveaux reglages a leur valeur par defaut");
     CHECK(au_index >= 0 && !au_paused && au_pos() > 100, "la musique demarre (%d ms)", au_pos());
@@ -147,7 +147,48 @@ static void essai3(void) {                                     // ni musique, ni
     for (int i = 0; i < 1500; i++) { btn = t[rand() % 12]; stickx = rand() % 20 ? 128 : rand() % 256; attend(.034f); btn = 0; attend(.034f); if (i % 300 == 299) power ^= 1; if (cfg.gps != 1 && rand() % 9 == 0) gfix ^= 1; }
     CHECK(1, "1500 touches au hasard sans plantage");
 }
-static void *scenario(void *a) { (depart == 1 ? essai1 : depart == 2 ? essai2 : essai3)(); cbs[0](0, 0, 0); return 0; }
+static int existe(const char *p) { struct stat st; return !stat(path(p), &st) && st.st_size > 0; }
+static int viole(void) {                                       // l'itineraire affiche passe-t-il par un virage interdit ?
+    int n = 0; for (int i = 1; i + 2 < rt_n - 1; i++) for (int k = 0; k < map_nbans; k++) { Ban *b = &map_bans[k]; Node *f = &map_nodes[b->from], *v = &map_nodes[b->via], *t = &map_nodes[b->to];
+        if (v->x == rt_pts[i + 1].x && v->y == rt_pts[i + 1].y && f->x == rt_pts[i].x && f->y == rt_pts[i].y && t->x == rt_pts[i + 2].x && t->y == rt_pts[i + 2].y) n++; }
+    return n;
+}
+static void essai4(void) {                                     // musique, voix, interdictions, etapes, journal, habillages
+    attend(10); cfg.fondu = 4; cfg.autooff = 0; rt_stop(); cfg.going = 0; attend(.3f);
+    // bibliotheque
+    for (int i = 0; i < 100 && !lib_done; i++) attend(.1f); CHECK(lib_done && existe("/PSP/GAME/PROBE/titres.idx"), "titres indexes"); int l[32], n = lib_list(0, l);
+    CHECK(nlists == 1 && n == 2 && strstr(tracks[l[0]].path, "02 faible") && strstr(tracks[l[1]].path, "pochette"), "liste M3U venue d'un PC : %d morceaux", n);
+    char f[8]; fold("\xe9\xc0\xfcz", f, 8); CHECK(!strcmp(f, "EAUZ"), "accents ignores : %s", f);
+    n = lib_find("POCHETTE", l, 32); CHECK(n >= 1 && strstr(tracks[l[0]].path, "flac"), "recherche par nom : %d", n); if (tracks[l[0]].ar[0]) { char u[96]; fold(tracks[l[0]].ar, u, 23); CHECK(lib_find(u, l, 32) >= 1, "recherche par artiste : %s", u); }
+    int a0 = au_index, nf = lib_favs(0); appui(O); CHECK(tracks[a0].fav && lib_favs(0) == nf + 1 && existe("/PSP/GAME/PROBE/favoris.m3u"), "favori ajoute"); photo("20_favori");
+    appui(R1); attend(.2f); appui(DOWN); photo("21_disques"); appui(DOWN); appui(X); photo("22_liste"); appui(X); attend(.5f); int q; au_qpos(&q); CHECK(q == 2 && cfg.queue[0] == 'L', "la liste est en lecture (%d morceaux)", q);
+    appui(R1); appui(TRI); appui(RIGHT); appui(RIGHT); appui(RIGHT); appui(RIGHT); appui(RIGHT); appui(X); attend(.2f); photo("23_chercher"); appui(O); appui(L1); attend(5);
+    // fondu : jamais de blanc entre deux morceaux
+    int k = 0; for (int i = 0; i < ntracks; i++) if (strstr(tracks[i].path, "01 fort")) k = i; cfg.repeat = 1; au_queue_dir(-1); au_play(k, 0); attend(1); au_seek(now.ms - 7000); attend(1); min_bloc = 1e9; int g = au_gen; for (int i = 0; i < 120 && au_gen == g; i++) attend(.1f); attend(5);
+    CHECK(au_gen != g && min_bloc > 150, "fondu : le passage le plus faible reste a %d", (int)min_bloc); CHECK(au_pos() > 1500 && au_pos() < 9000, "position du nouveau morceau %d ms", au_pos());
+    cfg.fondu = 0; au_play(k, 0); attend(1); au_seek(now.ms - 4000); g = au_gen; for (int i = 0; i < 90 && au_gen == g; i++) attend(.1f); attend(1); CHECK(au_gen != g && !au_paused, "sans fondu : enchainement normal"); cfg.fondu = 4;
+    // egaliseur
+    cfg.loud = 0; cfg.repeat = 2; au_set_eq(0); au_play(k, 0); attend(2); double e0 = niveau(2); for (int i = 0; i < 5; i++) cfg.band[i] = -12; au_set_eq(6); attend(.5f); double e1 = niveau(2); CHECK(e1 < e0 * .45, "egaliseur tout en bas : x%.2f", e1 / e0);
+    for (int i = 0; i < 5; i++) cfg.band[i] = (int[5]){9, 4, -3, 2, 7}[i]; au_set_eq(6); attend(1); CHECK(peak_out < 32768, "egaliseur perso");
+    // voix
+    au_paused = 1; attend(1); e0 = niveau(.5f); int ok = au_say(V_200, V_DROITE); attend(.4f); e1 = niveau(1.2f); CHECK(ok && e0 < 5 && e1 > 800, "voix audible (%d)", (int)e1); attend(3); CHECK(!au_speaking, "la phrase se termine"); au_paused = 0; attend(1);
+    e0 = niveau(1); au_say(V_ARRIVE, -1); attend(2.5f); attend(1); e1 = niveau(1); CHECK(e1 > e0 * .5, "la musique remonte apres la voix");
+    // interdictions de tourner
+    CHECK(map_nbans > 50, "%d virages interdits dans la carte", map_nbans); int sans = 0, avec = 0, faits = 0, nb = map_nbans; gkmh = 0; glat = 51.5079; glon = -0.1281; attend(2); srand(3);
+    for (int i = 0; i < 40; i++) { Node *d = &map_nodes[rand() % map_nnodes]; map_nbans = 0; rt_go(d->x, d->y, "t"); attend(.1f); int o = jusqua(RT_OK, 10); map_nbans = nb; if (!o) continue; sans += viole() > 0; rt_go(d->x, d->y, "t"); attend(.1f); if (jusqua(RT_OK, 10)) { faits++; avec += viole() > 0; } }
+    CHECK(faits > 25 && !avec && sans, "%d trajets : %d en infraction avant, %d maintenant", faits, sans, avec);
+    Node *d = &map_nodes[map_nnodes / 5]; float lg[2], tp[2]; for (int m = 0; m < 2; m++) { cfg.route = m; rt_go(d->x, d->y, "t"); attend(.1f); jusqua(RT_OK, 10); lg[m] = rt_total; tp[m] = rt_secs; } cfg.route = 0; CHECK(lg[1] <= lg[0] + 1 && tp[1] >= tp[0] - 1, "rapide %d m %d s, court %d m %d s", (int)lg[0], (int)tp[0], (int)lg[1], (int)tp[1]); rt_stop();
+    // etapes
+    appui(R1); appui(R1); attend(.5f); appui(TRI); photo("24_menu"); for (int i = 0; i < 4; i++) appui(DOWN); appui(X); attend(.2f); photo("25_parkings"); appui(X); CHECK(jusqua(RT_OK, 15) && cfg.going, "parking choisi : %s", cfg.dest.name); attend(3);
+    appui(TRI); appui(DOWN); appui(DOWN); appui(X); appui(X); attend(.2f); photo("26_etape"); appui(X); CHECK(jusqua(RT_OK, 15) && cfg.nstep == 1, "etape ajoutee : %s", cfg.step[0].name); appui(TRI); for (int i = 0; i < 6; i++) appui(DOWN); appui(X); photo("27_etapes"); appui(O); appui(O);
+    int j0 = ntrips, jm = ntrips ? trips[0].m : 0; suit = 1; gkmh = 60; for (int i = 0; i < 4000 && cfg.nstep; i++) { attend(.1f); if (i == 80) photo("28_voix"); } CHECK(!cfg.nstep && cfg.going, "etape atteinte, on continue"); CHECK(jusqua(RT_ARRIVED, 400), "arrivee finale"); suit = 0; gkmh = 0; attend(10);
+    CHECK(ntrips >= 1 && (ntrips > j0 || trips[0].m > jm) && trips[0].m > 1000, "journal : %d trajets, le dernier fait %d m en %d s", ntrips, trips[0].m, trips[0].s); jr_save(1); CHECK(existe("/PSP/GAME/PROBE/journal.csv"), "journal pour tableur"); int y, m, dd; jr_date(jr_now(), &y, &m, &dd); CHECK(y == 2026 && m == 6 && dd == 15, "dates : %d/%d/%d", dd, m, y);
+    appui(R1); appui(TRI); appui(TRI); attend(.2f); photo("29_journal"); appui(TRI);
+    // ecrans
+    appui(R1); appui(DOWN); appui(X); for (int i = 0; i < 40; i++) appui(UP); attend(.2f); photo("30_peinture"); CHECK(cfg.car == 6, "peinture perso"); appui(O); for (int i = 0; i < 8; i++) appui(DOWN); attend(.1f); photo("31_reglages"); appui(X); attend(.2f); photo("32_egaliseur"); appui(O);
+    cfg.car = 0; appui(R1); attend(5); for (int i = 0; i < 3; i++) { cfg.facade = i; cfg.meteo = i; cfg.scene = 0; attend(1.3f); char b[32]; sprintf(b, "33_facade%d", i); photo(b); } cfg.scene = 1; attend(1); photo("34_pluie"); cfg.night = 1; attend(1.5f); photo("35_pluie_nuit"); cfg.scene = 0; attend(1); photo("36_nuit"); cfg.night = 0; cfg.meteo = 1; cfg.scene = 3; attend(2); photo("37_plateau"); attend(1.2f); photo("38_plateau"); cfg.scene = 0;
+}
+static void *scenario(void *a) { (depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
 
 static void ancien(void) {                                     // fichier ecrit par la version precedente (936 octets, sans les ajouts)
     Config c; memset(&c, 0, sizeof c); c.theme = 1; c.repeat = 1; c.autoplay = 1; c.gps = 1; c.mode7 = 1; c.alert = 1; c.beep = 1; c.zoom = 2; c.odo = 60000; c.nfav = 1;

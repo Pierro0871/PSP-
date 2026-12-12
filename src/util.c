@@ -59,48 +59,6 @@ void to_latin1(const char *in, char *out, int n) {
     out[k] = 0;
 }
 
-// ---------- bibliotheque ----------
-Track *tracks; int ntracks; Dir *dirs; int ndirs;
-#define MAXT 5000
-#define MAXD 500
-static int is_music(const char *n) {
-    const char *e = strrchr(n, '.');
-    return n[0] != '.' && e && (!strcasecmp(e, ".mp3") || !strcasecmp(e, ".flac") || !strcasecmp(e, ".wav"));
-}
-static int cmpt(const void *a, const void *b) { return strcasecmp(((Track *)a)->path, ((Track *)b)->path); }
-static void scan(const char *path, int depth) {
-    SceUID d = sceIoDopen(path); if (d < 0) return;
-    static char buf[512]; char **sub = 0; int nsub = 0, first = ntracks;
-    SceIoDirent e; memset(&e, 0, sizeof e);
-    while (sceIoDread(d, &e) > 0) {
-        if (e.d_name[0] == '.') { memset(&e, 0, sizeof e); continue; }
-        snprintf(buf, sizeof buf, "%s/%s", path, e.d_name);
-        if (FIO_S_ISDIR(e.d_stat.st_mode)) { if (depth < 5) { sub = realloc(sub, (nsub + 1) * sizeof *sub); sub[nsub++] = strdup(buf); } }
-        else if (is_music(e.d_name) && ntracks < MAXT && ndirs < MAXD) { tracks[ntracks].path = strdup(buf); tracks[ntracks++].dir = ndirs; }
-        memset(&e, 0, sizeof e);
-    }
-    sceIoDclose(d);
-    if (ntracks > first) {
-        qsort(tracks + first, ntracks - first, sizeof *tracks, cmpt);
-        dirs[ndirs].path = strdup(path); dirs[ndirs].first = first; dirs[ndirs++].count = ntracks - first;
-    }
-    for (int i = 0; i < nsub; i++) {                            // sous-dossiers par ordre alphabetique
-        int m = i; for (int j = i + 1; j < nsub; j++) if (strcasecmp(sub[j], sub[m]) < 0) m = j;
-        char *t = sub[i]; sub[i] = sub[m]; sub[m] = t;
-        scan(sub[i], depth + 1); free(sub[i]);
-    }
-    free(sub);
-}
-void lib_scan(void) {
-    tracks = malloc(MAXT * sizeof *tracks); dirs = malloc(MAXD * sizeof *dirs);
-    scan("ms0:/MUSIC", 0); scan("ms0:/PSP/MUSIC", 0);
-}
-const char *lib_name(const char *path, char *out, int n) {
-    char t[300]; const char *b = strrchr(path, '/'); snprintf(t, sizeof t, "%s", b ? b + 1 : path);
-    char *e = strrchr(t, '.'); if (e && is_music(t)) *e = 0;
-    to_latin1(t, out, n); return out;
-}
-
 // ---------- reglages ----------
 Config cfg; char app_dir[256] = "ms0:/PSP/GAME/PROBE";
 #define CFG_MAGIC 0x50524231
@@ -116,14 +74,18 @@ static int cfg_read(const char *name) {
 static void lim(int *v, int a, int b) { if (*v < a) *v = a; if (*v > b) *v = b; }
 void cfg_load(void) {
     memset(&cfg, 0, sizeof cfg);
-    cfg.night = 2; cfg.repeat = 1; cfg.autoplay = 1; cfg.gps = 1; cfg.mode7 = 1; cfg.alert = 1; cfg.beep = 1; cfg.zoom = 2; cfg.autooff = 1; cfg.conso = 90; cfg.tank = 58;
+    cfg.night = 2; cfg.repeat = 1; cfg.autoplay = 1; cfg.gps = 1; cfg.mode7 = 1; cfg.alert = 1; cfg.beep = 1; cfg.zoom = 2; cfg.autooff = 1; cfg.conso = 90; cfg.tank = 58; cfg.voix = 1; cfg.fondu = 4; cfg.hsv[0] = 357; cfg.hsv[1] = 84; cfg.hsv[2] = 82;
     if (!cfg_read("probe.cfg")) cfg_read("probe.tmp");           // contact coupe juste avant le renommage
     cfg.last[511] = 0; cfg.map[63] = 0; lim(&cfg.nfav, 0, 8); lim(&cfg.nrec, 0, 6); cfg.dest.name[47] = 0;
     for (int i = 0; i < 8; i++) cfg.fav[i].name[27] = 0;
     for (int i = 0; i < 6; i++) cfg.rec[i].name[47] = 0;
-    lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 5); lim(&cfg.night, 0, 2); lim(&cfg.eq, 0, 5); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 2); lim(&cfg.zoom, 0, 9);
+    lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 6); lim(&cfg.night, 0, 2); lim(&cfg.eq, 0, 6); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 3); lim(&cfg.zoom, 0, 9);
     lim(&cfg.conso, 40, 200); lim(&cfg.tank, 30, 90); if (cfg.fuelm < 0) cfg.fuelm = 0;
-    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff}; for (int i = 0; i < 8; i++) *b[i] = !!*b[i];
+    lim(&cfg.route, 0, 2); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 2); lim(&cfg.facade, 0, 2); cfg.queue[255] = 0;
+    lim(&cfg.hsv[0], 0, 359); lim(&cfg.hsv[1], 0, 100); lim(&cfg.hsv[2], 10, 100);
+    for (int i = 0; i < 5; i++) lim(&cfg.band[i], -12, 12);
+    for (int i = 0; i < 4; i++) cfg.step[i].name[47] = 0;
+    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff, &cfg.voix}; for (int i = 0; i < 9; i++) *b[i] = !!*b[i];
     if (!(cfg.odo >= 0 && cfg.odo < 1e7f)) cfg.odo = 0;
     if (!(cfg.best >= 0 && cfg.best < 100)) cfg.best = 0;
 }

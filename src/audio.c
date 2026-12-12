@@ -22,14 +22,14 @@
 TrackInfo now;
 volatile int au_paused = 1, au_index = -1, au_gen;
 short au_vis[1024];
-const char *eq_names[6] = {"PLAT", "BASSES", "ROCK", "VOIX", "AIGUS", "MEGA BASS"};
+const char *eq_names[7] = {"PLAT", "BASSES", "ROCK", "VOIX", "AIGUS", "MEGA BASS", "PERSO"};
 
 static short ring[RING * 2];
 static volatile unsigned int wr, rd, flushreq;
 static unsigned int start_wr; static int base_ms;
 static volatile int pending, pend_ms;         // position affichee pendant un saut
 static volatile int running, cmd, cmd_track, cmd_ms, beep_kind, beep_t;
-static int *order, norder, opos, queue_dir = -1;
+static int *order, norder, opos, queue_dir = -1, *qlist, nqlist;       // queue_dir -2 : qlist
 static SceUID th_dec, th_out, cmd_sema;
 
 // ---------- decodeurs ----------
@@ -64,7 +64,7 @@ static void cb_meta(void *u, drflac_metadata *m) {
 }
 
 static void id3_text(const unsigned char *p, int n, char *out, int max) {
-    static char u8[600]; int k = 0;
+    char u8[600]; int k = 0;
     if (n < 2) return;
     int enc = p[0]; p++; n--;
     if (enc == 1 || enc == 2) {
@@ -82,8 +82,8 @@ static void id3_text(const unsigned char *p, int n, char *out, int max) {
     if (k) to_latin1(u8, out, max);
 }
 
-static int id3_read(MFile *f, TrackInfo *t) {        // renvoie la taille du tag v2
-    unsigned char h[10]; int skip = 0;
+int id3_read(MFile *f, TrackInfo *t, int *end) {     // renvoie la taille du tag v2
+    unsigned char h[10]; int skip = 0; *end = f->size;
     mf_seek(f, 0);
     if (mf_read(f, h, 10) == 10 && !memcmp(h, "ID3", 3)) {
         int size = (h[6] & 127) << 21 | (h[7] & 127) << 14 | (h[8] & 127) << 7 | (h[9] & 127), v = h[3], at = 10;
@@ -115,7 +115,7 @@ static int id3_read(MFile *f, TrackInfo *t) {        // renvoie la taille du tag
         unsigned char b[129]; b[0] = 0;
         mf_seek(f, f->size - 128);
         if (mf_read(f, b + 1, 128) == 128 && !memcmp(b + 1, "TAG", 3)) {
-            D.end = f->size - 128;
+            *end = f->size - 128;
             char *d[3] = {t->title, t->artist, t->album};
             for (int i = 0; i < 3; i++) if (!d[i][0]) {
                 unsigned char q[32]; q[0] = 0; memcpy(q + 1, b + 4 + i * 30, 30); q[31] = 0;
@@ -167,7 +167,7 @@ static int dec_open(const char *path, TrackInfo *t) {
         D.type = 3; t->rate = D.wav.sampleRate; t->ch = D.wav.channels;
         t->ms = D.wav.totalPCMFrameCount * 1000 / t->rate; strcpy(t->fmt, "WAV");
     } else {
-        D.type = 1; D.end = D.f.size; D.start = id3_read(&D.f, t); D.have = D.at = 0; D.toc_ok = 0;
+        D.type = 1; D.start = id3_read(&D.f, t, &D.end); D.have = D.at = 0; D.toc_ok = 0;
         mf_seek(&D.f, D.start); drmp3dec_init(&D.mp3);
         drmp3dec_frame_info fi; int n = 0;
         mp3_fill();
@@ -215,31 +215,39 @@ static int dec_read(short *out) {                      // <= 1152 trames stereo
     return n;
 }
 
-// ---------- egaliseur : deux filtres en plateau ----------
-static struct { float b0, b1, b2, a1, a2; } F[2]; static float Z[2][2][2], pre = 1; static volatile int eq_on;
-static void shelf(int i, float f0, float db, int high) {
-    float a = powf(10, db / 40), w = 2 * 3.14159265f * f0 / 44100, c = cosf(w), s = sinf(w) * .70710678f, q = 2 * sqrtf(a) * s, a0;
-    if (!high) { a0 = (a + 1) + (a - 1) * c + q; F[i].b0 = a * ((a + 1) - (a - 1) * c + q) / a0; F[i].b1 = 2 * a * ((a - 1) - (a + 1) * c) / a0;
-        F[i].b2 = a * ((a + 1) - (a - 1) * c - q) / a0; F[i].a1 = -2 * ((a - 1) + (a + 1) * c) / a0; F[i].a2 = ((a + 1) + (a - 1) * c - q) / a0; }
-    else { a0 = (a + 1) - (a - 1) * c + q; F[i].b0 = a * ((a + 1) + (a - 1) * c + q) / a0; F[i].b1 = -2 * a * ((a - 1) + (a + 1) * c) / a0;
-        F[i].b2 = a * ((a + 1) + (a - 1) * c - q) / a0; F[i].a1 = 2 * ((a - 1) - (a + 1) * c) / a0; F[i].a2 = ((a + 1) - (a - 1) * c - q) / a0; }
+// ---------- egaliseur a 5 bandes : deux plateaux aux bouts, trois cloches au milieu ----------
+typedef struct { float b0, b1, b2, a1, a2; int on; } Bq;
+static Bq F[5], Fn[5]; static float Z[5][2][2], pre = 1, pren = 1; static volatile int eq_new;
+static void biquad(Bq *f, int kind, float f0, float db) {
+    float a = powf(10, db / 40), w = 2 * 3.14159265f * f0 / 44100, c = cosf(w), s = sinf(w), q = 2 * sqrtf(a) * s * .70710678f, al = s / 1.8f, a0; f->on = db != 0;
+    if (kind == 1) { a0 = 1 + al / a; f->b0 = (1 + al * a) / a0; f->b1 = f->a1 = -2 * c / a0; f->b2 = (1 - al * a) / a0; f->a2 = (1 - al / a) / a0; return; }
+    if (kind == 2) c = -c;                                     // le plateau aigu est le miroir du grave
+    a0 = (a + 1) + (a - 1) * c + q; f->b0 = a * ((a + 1) - (a - 1) * c + q) / a0; f->b1 = 2 * a * ((a - 1) - (a + 1) * c) / a0; f->b2 = a * ((a + 1) - (a - 1) * c - q) / a0;
+    f->a1 = -2 * ((a - 1) + (a + 1) * c) / a0; f->a2 = ((a + 1) + (a - 1) * c - q) / a0;
+    if (kind == 2) { f->b1 = -f->b1; f->a1 = -f->a1; }
+}
+int au_band(int p, int k) {
+    static const signed char g[6][5] = {{0, 0, 0, 0, 0}, {6, 3, 0, 0, 0}, {5, 2, -1, 3, 4}, {-5, -1, 3, 3, 1}, {0, 0, 0, 3, 6}, {10, 5, 0, 0, 2}};
+    return p == 6 ? cfg.band[k] : g[p][k];
 }
 void au_set_eq(int p) {
-    static const signed char g[6][2] = {{0, 0}, {6, 0}, {5, 4}, {-5, 3}, {0, 6}, {10, 2}};
-    p = (p % 6 + 6) % 6; cfg.eq = p; eq_on = 0;
-    shelf(0, 120, g[p][0], 0); shelf(1, 6000, g[p][1], 1);
-    int m = g[p][0] > g[p][1] ? g[p][0] : g[p][1]; pre = powf(10, -m * .7f / 20);
-    eq_on = p != 0;
+    static const float fq[5] = {100, 250, 1000, 3500, 8000}; int m = 0;
+    p = (p % 7 + 7) % 7; cfg.eq = p; while (eq_new && running) sceKernelDelayThread(1000);
+    for (int k = 0; k < 5; k++) { int g = au_band(p, k); if (g > m) m = g; biquad(&Fn[k], k == 0 ? 0 : k == 4 ? 2 : 1, fq[k], g); }
+    pren = powf(10, -m * .7f / 20); eq_new = 1;
 }
 static inline int sat(int v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 static void eq_run(short *s, int n) {
-    if (!eq_on) return;
-    for (int c = 0; c < 2; c++) for (int i = 0; i < n; i++) {
-        float x = s[i * 2 + c] * pre;
-        for (int k = 0; k < 2; k++) { float y = F[k].b0 * x + Z[k][c][0]; Z[k][c][0] = F[k].b1 * x - F[k].a1 * y + Z[k][c][1];
-            Z[k][c][1] = F[k].b2 * x - F[k].a2 * y; x = y; }
-        if (fabsf(Z[0][c][0]) < 1e-6f) Z[0][c][0] = 0;
-        s[i * 2 + c] = sat((int)x);
+    if (eq_new) { memcpy(F, Fn, sizeof F); pre = pren; __sync_synchronize(); eq_new = 0; }
+    int any = 0; for (int k = 0; k < 5; k++) { any |= F[k].on; if (!F[k].on) memset(Z[k], 0, sizeof Z[k]); } if (!any) return;
+    for (int c = 0; c < 2; c++) {
+        float v[BLOCK]; for (int i = 0; i < n; i++) v[i] = s[i * 2 + c] * pre;
+        for (int k = 0; k < 5; k++) if (F[k].on) {
+            float b0 = F[k].b0, b1 = F[k].b1, b2 = F[k].b2, a1 = F[k].a1, a2 = F[k].a2, z0 = Z[k][c][0], z1 = Z[k][c][1];
+            for (int i = 0; i < n; i++) { float x = v[i], y = b0 * x + z0; z0 = b1 * x - a1 * y + z1; z1 = b2 * x - a2 * y; v[i] = y; }
+            Z[k][c][0] = fabsf(z0) < 1e-6f ? 0 : z0; Z[k][c][1] = fabsf(z1) < 1e-6f ? 0 : z1;
+        }
+        for (int i = 0; i < n; i++) s[i * 2 + c] = sat((int)v[i]);
     }
 }
 
@@ -263,13 +271,15 @@ static int rnd(int n) { seed = seed * 1103515245 + 12345; return (seed >> 16) % 
 void au_reshuffle(void) {
     if (!order) return;
     int curt = au_index, a = 0, n = ntracks;
-    if (queue_dir >= 0 && queue_dir < ndirs) { a = dirs[queue_dir].first; n = dirs[queue_dir].count; }
-    for (int i = 0; i < n; i++) order[i] = a + i;
+    if (queue_dir >= 0 && queue_dir < ndirs) { a = dirs[queue_dir].first; n = dirs[queue_dir].count; } else if (queue_dir == -2) n = nqlist;
+    for (int i = 0; i < n; i++) order[i] = queue_dir == -2 ? qlist[i] : a + i;
     if (cfg.shuffle) for (int i = n - 1; i > 0; i--) { int j = rnd(i + 1), t = order[i]; order[i] = order[j]; order[j] = t; }
     norder = n; opos = 0;
     for (int i = 0; i < n; i++) if (order[i] == curt) { if (cfg.shuffle) { order[i] = order[0]; order[0] = curt; } else opos = i; break; }
 }
 void au_queue_dir(int d) { queue_dir = d; au_reshuffle(); }
+void au_queue_list(const int *t, int n) { if (n > ntracks) n = ntracks; memcpy(qlist, t, n * sizeof *t); nqlist = n; queue_dir = n ? -2 : -1; au_reshuffle(); }
+int au_qpos(int *n) { *n = norder; return opos; }
 
 static void send_cmd(int c, int tr, int ms) { sceKernelWaitSema(cmd_sema, 1, 0); if (c == 2 && cmd == 1) { c = 1; tr = cmd_track; } cmd_track = tr; cmd_ms = ms; pend_ms = ms; pending = 1; cmd = c; sceKernelSignalSema(cmd_sema, 1); }
 void au_play(int t, int ms) {
@@ -292,11 +302,39 @@ int au_pos(void) {
 }
 void au_beep(int k) { if (cfg.beep) { beep_kind = k; beep_t = 0; } }
 
-static void push(const short *s, int n) {
+static void rpush(const short *s, int n) {
     while (running && !cmd && RING - (wr - rd) < (unsigned)n) sceKernelDelayThread(10000);
     if (cmd) return;
     for (int i = 0; i < n; i++) { unsigned int k = (wr + i) & (RING - 1); ring[k * 2] = s[i * 2]; ring[k * 2 + 1] = s[i * 2 + 1]; }
     __sync_synchronize(); wr += n;
+}
+// ---------- fondu : les dernieres secondes decodees attendent ici, pour se meler au debut du morceau suivant ----------
+#define HMAX (6 * 44100 + 4800)
+static short *hold; static int hr, hn, mixn, mixlen;         // debut, taille ; reste a meler, longueur du fondu
+static void hdrain(int keep) {
+    while (hn > 0 && running && !cmd) {
+        int m = hn - keep; if (m <= 0) { if (wr - rd >= 22050) return; m = 1152; }   // la reserve se vide plutot que de laisser un trou
+        if (m > 1152) m = 1152; if (m > hn) m = hn; if (m > HMAX - hr) m = HMAX - hr;
+        rpush(hold + hr * 2, m); hr = (hr + m) % HMAX; hn -= m;
+    }
+}
+static void push(const short *s, int n) {
+    static short mx[2400 * 2];
+    if (!hold) { rpush(s, n); return; }
+    if (mixn > 0) {
+        int m = n < mixn ? n : mixn;
+        for (int i = 0; i < m; i++) { float f = (float)(mixlen - mixn + i) / mixlen * 1.5708f, a = sinf(f), b = cosf(f); const short *q = hold + (hr + i) % HMAX * 2;
+            mx[i * 2] = sat(s[i * 2] * a + q[0] * b); mx[i * 2 + 1] = sat(s[i * 2 + 1] * a + q[1] * b); }
+        rpush(mx, m); hr = (hr + m) % HMAX; hn -= m; mixn -= m; s += m * 2; n -= m;
+    }
+    for (int i = 0; i < n; i++) { int k = (hr + hn + i) % HMAX; hold[k * 2] = s[i * 2]; hold[k * 2 + 1] = s[i * 2 + 1]; }
+    hn += n; hdrain(cfg.fondu * 44100);
+}
+static void fin(int last) {                                  // fin de piste : on retire le silence, puis on attend presque la fin du tampon
+    if (mixn || last) { hdrain(0); mixn = 0; }
+    while (hn > 0) { const short *q = hold + (hr + hn - 1) % HMAX * 2; if (abs(q[0]) > 40 || abs(q[1]) > 40) break; hn--; }
+    while (running && !cmd && wr - rd > (cfg.fondu && !last ? 22050 : 4096)) sceKernelDelayThread(10000);
+    mixlen = mixn = hn;
 }
 
 static void flush_ring(void) { flushreq = 1; for (int i = 0; flushreq && running && i < 100; i++) sceKernelDelayThread(2000); }
@@ -306,7 +344,7 @@ static int dec_thread(SceSize a, void *p) {
     while (running) {
         if (cmd) {
             sceKernelWaitSema(cmd_sema, 1, 0); int c = cmd, t = cmd_track, ms = cmd_ms; cmd = 0; sceKernelSignalSema(cmd_sema, 1);
-            flush_ring();
+            flush_ring(); hn = mixn = 0;
             if (c == 1) { loaded = dec_open(tracks[t].path, &ti) >= 0; if (loaded) { now = ti; au_gen++; fails = 0; } else if (ti.title[0] == 0) lib_name(tracks[t].path, now.title, 96); }
             if (loaded && (ms || c == 2)) { if (ms > ti.ms - 500 && ti.ms > 500) ms = ti.ms - 500; dec_seek(&ti, ms); }
             start_wr = wr; base_ms = ms; frac = 0;
@@ -317,26 +355,26 @@ static int dec_thread(SceSize a, void *p) {
         if (!loaded) { sceKernelDelayThread(20000); continue; }
         int n = dec_read(pcm);
         if (n <= 0) {                                  // fin de piste
-            while (running && !cmd && wr - rd > 4096) sceKernelDelayThread(10000);
+            int stop = !norder || (opos == norder - 1 && !cfg.repeat); fin(stop && cfg.repeat != 2);
             if (cmd) continue;
             if (cfg.repeat == 2) { dec_seek(&ti, 0); start_wr = wr; base_ms = 0; continue; }
-            if (!norder || (opos == norder - 1 && !cfg.repeat)) { loaded = 0; au_paused = 1; au_index = norder ? order[0] : -1; opos = 0;
+            if (stop) { loaded = 0; au_paused = 1; au_index = norder ? order[0] : -1; opos = 0;
                 if (au_index >= 0) send_cmd(1, au_index, 0); continue; }
             opos = (opos + 1) % norder; au_index = order[opos];
             if (dec_open(tracks[au_index].path, &ti) >= 0) { now = ti; au_gen++; start_wr = wr; base_ms = 0; frac = 0; }
             else send_cmd(1, au_index, 0);
             continue;
         }
-        if (ti.rate == 44100) { eq_run(pcm, n); road_run(pcm, n); push(pcm, n); }
+        if (ti.rate == 44100) push(pcm, n);
         else {                                         // reechantillonnage lineaire vers 44,1 kHz
             float step = ti.rate / 44100.0f; int k = 0;
             while (frac < n && running && !cmd) {
                 int i = (int)frac; float f = frac - i; const short *q = pcm + i * 2, *o = i ? q - 2 : last;
                 rs[k * 2] = o[0] + (q[0] - o[0]) * f; rs[k * 2 + 1] = o[1] + (q[1] - o[1]) * f; frac += step;
-                if (++k == 2400) { eq_run(rs, k); road_run(rs, k); push(rs, k); k = 0; }
+                if (++k == 2400) { push(rs, k); k = 0; }
             }
             frac -= n; last[0] = pcm[n * 2 - 2]; last[1] = pcm[n * 2 - 1];
-            if (k) { eq_run(rs, k); road_run(rs, k); push(rs, k); }
+            if (k) push(rs, k);
         }
     }
     dec_close();
@@ -379,6 +417,31 @@ static void sfx_mix(short *o) {
     }
 }
 
+// ---------- voix : phrases en ADPCM 4 bits a 22 kHz (voix.bin, fait par tools/voix.py), la musique baisse pendant ce temps ----------
+static unsigned char *vox; static int vsize, vn; static volatile int vreq; volatile int au_speaking;
+static void voice_load(void) {
+    char p[300]; MFile f; snprintf(p, sizeof p, "%s/voix.bin", app_dir); if (mf_open(&f, p) < 0) return;
+    int h[2]; if (f.size > 100 && f.size < 3000000 && (vox = malloc(f.size)) && mf_read(&f, vox, f.size) == f.size) { memcpy(h, vox, 8); vsize = f.size; vn = h[0] == 0x31584f56 && h[1] > 0 && h[1] < 200 && 12 + h[1] * 4 <= vsize ? h[1] : 0; }
+    mf_close(&f); if (!vn) return; int *o = (int *)(vox + 8); for (int i = 0; i < vn; i++) if (o[i] < 12 + vn * 4 || o[i + 1] < o[i] || o[i + 1] > vsize) { vn = 0; break; }
+}
+int au_say(int a, int b) { if (!cfg.beep || !cfg.voix || a >= vn || b >= vn) return 0; au_speaking = 1; vreq = 1 | (a + 1) << 8 | (b + 1) << 16; return 1; }
+static void voice_mix(short *o) {
+    static const short step[89] = {7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
+        1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
+    static const signed char adj[8] = {-1, -1, -1, -1, 2, 4, 6, 8}; static int at, end, next, pr, ix, half, wait; static float duck = 1;
+    if (vreq) { int q = vreq; vreq = 0; next = (q >> 16 & 255) - 1; int c = (q >> 8 & 255) - 1, *of = (int *)(vox + 8); at = of[c]; end = of[c + 1]; pr = ix = half = 0; wait = 5; }
+    int on = at < end || next >= 0; float tgt = on ? .3f : 1, d0 = duck; au_speaking = on || vreq;
+    if (on || duck < .999f) { duck += (tgt - duck) * .3f; for (int i = 0; i < BLOCK; i++) { float g = d0 + (duck - d0) * i / BLOCK; o[i * 2] *= g; o[i * 2 + 1] *= g; } } else duck = 1;
+    if (!on || (wait && wait--)) return;                      // le temps que la musique baisse
+    for (int i = 0; i < BLOCK; i += 2) {
+        if (at >= end) { if (next < 0) break; int *of = (int *)(vox + 8); at = of[next]; end = of[next + 1]; next = -1; pr = ix = half = 0; }
+        int n = half ? vox[at] >> 4 : vox[at] & 15; if (half) at++; half ^= 1;
+        int s = step[ix], d = s >> 3, old = pr; if (n & 4) d += s; if (n & 2) d += s >> 1; if (n & 1) d += s >> 2;
+        pr = sat(n & 8 ? pr - d : pr + d); ix += adj[n & 7]; ix = ix < 0 ? 0 : ix > 88 ? 88 : ix; int m = (old + pr) / 2;
+        o[i * 2] = sat(o[i * 2] + m); o[i * 2 + 1] = sat(o[i * 2 + 1] + m); o[i * 2 + 2] = sat(o[i * 2 + 2] + pr); o[i * 2 + 3] = sat(o[i * 2 + 3] + pr);
+    }
+}
+
 static int out_thread(SceSize a, void *p) {
     static short __attribute__((aligned(64))) blk[2][BLOCK * 2]; int b = 0; float gain = 0;
     int ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, BLOCK, PSP_AUDIO_FORMAT_STEREO);
@@ -388,11 +451,13 @@ static int out_thread(SceSize a, void *p) {
         unsigned int have = wr - rd; int n = 0;
         if (gain > 0 || !au_paused) n = have < BLOCK ? have : BLOCK;
         float tgt = au_paused ? 0 : 1, st = (tgt - gain) / BLOCK;
-        for (int i = 0; i < n; i++) { unsigned int k = (rd + i) & (RING - 1); gain += st; o[i * 2] = ring[k * 2] * gain; o[i * 2 + 1] = ring[k * 2 + 1] * gain; }
+        for (int i = 0; i < n; i++) { unsigned int k = (rd + i) & (RING - 1); o[i * 2] = ring[k * 2]; o[i * 2 + 1] = ring[k * 2 + 1]; }
+        eq_run(o, n); road_run(o, n);                       // apres le tampon : un reglage s'entend tout de suite
+        for (int i = 0; i < n; i++) { gain += st; o[i * 2] *= gain; o[i * 2 + 1] *= gain; }
         if (n < BLOCK) memset(o + n * 2, 0, (BLOCK - n) * 4);
         gain = tgt; rd += n;
         memcpy(au_vis, o, sizeof au_vis);
-        sfx_mix(o);
+        voice_mix(o); sfx_mix(o);
         if (beep_kind) {
             int k = beep_kind, len = k == 2 ? 16000 : 9000; static const short fq[5][2] = {{0, 0}, {1047, 1047}, {1760, 1760}, {1320, 880}, {880, 1320}};
             for (int i = 0; i < BLOCK && beep_t < len; i++, beep_t++) {
@@ -410,7 +475,7 @@ static int out_thread(SceSize a, void *p) {
 
 void au_init(void) {
     SceUInt64 t; sceRtcGetCurrentTick(&t); seed = (unsigned)t | 1;
-    order = malloc((ntracks + 1) * sizeof(int)); au_set_eq(cfg.eq); au_reshuffle();
+    order = malloc((ntracks + 1) * sizeof(int)); qlist = malloc((ntracks + 1) * sizeof(int)); hold = malloc(HMAX * 4); voice_load(); au_set_eq(cfg.eq); au_reshuffle();
     running = 1; cmd_sema = sceKernelCreateSema("cmd", 0, 1, 1, 0);
     th_out = sceKernelCreateThread("son", out_thread, 0x10, 0x4000, PSP_THREAD_ATTR_USER, 0);
     th_dec = sceKernelCreateThread("decodeur", dec_thread, 0x18, 0x18000, PSP_THREAD_ATTR_USER, 0);

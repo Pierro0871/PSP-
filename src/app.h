@@ -9,6 +9,8 @@ int  mf_read(MFile *f, void *buf, int n);     // rouvre le fichier apres une vei
 int  mf_seek(MFile *f, int pos);
 void mf_close(MFile *f);
 
+int  file_put(const char *name, const void *b, int n);   // ecrit dans le dossier de l'appli, jamais a moitie
+
 // ---------- reglages ----------
 typedef struct { int x, y; char name[48]; } Place;
 typedef struct {
@@ -27,6 +29,12 @@ typedef struct {
     float best;                  // record du 0 a 100
     int going; Place dest;       // guidage a reprendre au prochain demarrage
     int nrec; Place rec[6];      // dernieres destinations
+    int voix, route;             // guidage parle ; 0 rapide, 1 court, 2 sans autoroute
+    int nstep; Place step[4];    // etapes avant la destination
+    int fondu, band[5];          // secondes ; egaliseur perso en dB
+    int hsv[3];                  // peinture perso
+    int meteo, facade;           // 0 sec, 1 reflets, 2 pluie ; habillage de l'autoradio
+    char queue[256];             // file d'attente en cours, voir lib_queue
 } Config;
 extern Config cfg;
 extern char app_dir[256];
@@ -34,11 +42,23 @@ void cfg_load(void);
 void cfg_save(void);
 
 // ---------- bibliotheque ----------
-typedef struct { char *path; short dir; } Track;
+#define MAXT 5000
+#define MAXD 500
+#define MAXL 40
+typedef struct { char *path; short dir; unsigned char fav; volatile unsigned char tagged; unsigned int h, h2, h1; int size; char *ti, *ar, *al; } Track;   // ti, ar, al : titre, artiste, album
 typedef struct { char *path; int first, count; } Dir;
 extern Track *tracks; extern int ntracks;
 extern Dir *dirs; extern int ndirs;
+extern char *lists[MAXL]; extern int nlists;                // listes M3U
+extern volatile int lib_done;                              // tous les titres sont lus
 void lib_scan(void);
+void lib_label(int t, char *out, int n);
+int  lib_list(int i, int *out);                            // pistes d'une liste
+int  lib_favs(int *out);
+void lib_fav(int t);                                       // ajoute ou retire
+int  lib_find(const char *q, int *out, int max);
+void lib_queue(const char *q, int t);
+void fold(const char *in, char *out, int n);               // Latin-1 vers capitales sans accent
 const char *lib_name(const char *path, char *out, int n); // nom lisible en Latin-1
 void to_latin1(const char *in, char *out, int n);          // UTF-8 (ou Latin-1) vers Latin-1
 
@@ -59,12 +79,19 @@ void au_seek(int ms);
 int  au_pos(void);
 void au_toggle(void);
 void au_queue_dir(int dir);                    // -1 = toute la bibliotheque
+void au_queue_list(const int *t, int n);
+int  au_qpos(int *n);                          // rang dans la file d'attente
+int  id3_read(MFile *f, TrackInfo *t, int *end);
+enum { V_500, V_200, V_GAUCHE, V_DROITE, V_LGAUCHE, V_LDROITE, V_FGAUCHE, V_FDROITE, V_DEMI, V_RP1, V_BIENTOT = V_RP1 + 6, V_ARRIVE, V_ETAPE, V_RECALCUL, V_DEPART, V_PLEIN, NVOIX };
+int  au_say(int a, int b);                     // phrase en un ou deux morceaux (b = -1) ; 0 si la voix est coupee ou absente
+extern volatile int au_speaking;
 void au_reshuffle(void);
 void au_sfx(int kind);                         // sons du lancement : 1 bande, 2 clac, 3 phares, 4 jingle, 5 moteur ; 0 = silence
 void au_beep(int kind);                        // 1 info, 2 vitesse, 3 a gauche (descend), 4 a droite (monte)
 void au_shutdown(void);
-extern const char *eq_names[6];
-void au_set_eq(int p);
+extern const char *eq_names[7];
+void au_set_eq(int p);                         // 6 = perso, lu dans cfg.band
+int  au_band(int p, int k);                    // gain d'un reglage, en dB
 
 // ---------- pochette ----------
 #define COVER 48
@@ -89,10 +116,22 @@ extern int   car_x, car_y;                     // position lissee, unites monde
 extern float car_hdg, car_kmh, trip_km, max_kmh, trip_s;   // trip_s : temps passe a rouler
 extern int   car_ok;
 
+// ---------- journal des trajets ----------
+#define MAXTRIP 100
+typedef struct { int t0, t1, m, s; short max, pad; char a[28], b[28]; } Trip;   // minutes depuis 2000, metres, secondes
+extern Trip trips[MAXTRIP]; extern int ntrips;             // le plus recent en tete
+int  jr_now(void);
+void jr_date(int t, int *y, int *m, int *d);
+void jr_load(void);
+void jr_tick(float dt, const char *rue);
+void jr_save(int csv);
+
 // ---------- carte ----------
 typedef struct { int x, y; unsigned int name; } Search;
 typedef struct { unsigned int to; unsigned short t, len; unsigned int name; } Edge; // t 1/10 s, len dm
 typedef struct { int x, y; } Node;
+typedef struct { unsigned int via, from, to; } Ban;                // virage interdit ; tries
+extern Ban *map_bans; extern int map_nbans;
 extern int map_ok, map_cx, map_cy, map_nnodes, map_nedges, map_nsearch;
 extern Node *map_nodes; extern unsigned int *map_first; extern Edge *map_edges; extern Search *map_search;
 extern char *map_names;
@@ -115,6 +154,7 @@ typedef struct { int x, y; float d; float kmh; } RPoint;
 enum { RT_NONE, RT_BUSY, RT_OK, RT_FAIL, RT_ARRIVED };
 extern volatile int rt_state;
 extern RPoint *rt_pts; extern int rt_n; extern Maneuver *rt_mv; extern int rt_nmv;
+extern volatile int rt_redo;                   // on est sorti du trajet : +1 a chaque recalcul
 extern float rt_done; extern float rt_total, rt_secs; extern int rt_seg;
 extern char rt_dest[48]; extern int rt_dx, rt_dy;
 void rt_init(void);
