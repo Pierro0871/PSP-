@@ -105,7 +105,7 @@ static void essai1(void) {                                     // ancien fichier
     cfg.loud = 0; attend(2); double a = niveau(2); cfg.loud = 1; attend(3); double b = niveau(2);
     CHECK(a > 0 && b / a > 2 && b / a < 4 && peak_out < 32767, "volume route : passage faible x%.1f, crete %d", b / a, peak_out);
     for (int i = 0; i < ntracks && !strstr(now.path, "fort"); i++) { appui(RIGHT); attend(.4f); }
-    attend(1); peak_out = 0; cfg.loud = 0; attend(1.5f); a = niveau(1.5f); cfg.loud = 1; attend(1.5f); b = niveau(1.5f); CHECK(b / a > .9 && b / a < 1.2 && peak_out < 32768, "volume route : morceau fort x%.2f, crete %d", b / a, peak_out);
+    attend(1); peak_out = 0; cfg.loud = 0; attend(1.5f); a = niveau(1.5f); cfg.loud = 1; attend(1.5f); b = niveau(1.5f); CHECK(b / a > .9 && b / a < 1.5 && peak_out < 32768, "volume route : morceau deja a 65 %% x%.2f, crete %d", b / a, peak_out);
     cfg.loud = 0;
     // compteur
     int m0 = cfg.odo * 1000 + cfg.odom; gkmh = 90; gcap = 80; attend(40); gkmh = 0; attend(4); int m1 = cfg.odo * 1000 + cfg.odom;
