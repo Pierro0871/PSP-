@@ -38,7 +38,7 @@ unsigned int sceKernelGetSystemTimeLow(void) { return us; }
 int sceCtrlPeekBufferPositive(SceCtrlData *p, int n) { p->Buttons = btn; p->Lx = stickx; p->Ly = sticky; return 1; }
 int scePowerIsPowerOnline(void) { return power; } int scePowerRequestSuspend(void) { sleeps++; if (cbs[1]) cbs[1](0, PSP_POWER_CB_RESUME_COMPLETE, 0); return 0; }
 static int heure = 14; int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d) { int s = us / 1000000; d->year = 2026; d->month = 6; d->day = 15; d->hour = (heure + s / 3600) % 24; d->minute = s / 60 % 60; d->second = s % 60; d->microsecond = 0; return 0; }
-static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc; static volatile int vides, raz;   // blocs muets ; remise a zero faite par le fil audio lui-meme, sinon elle se perd
+static FILE *film; static int pcm = -1; static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc; static volatile int vides, raz;   // blocs muets ; remise a zero faite par le fil audio lui-meme, sinon elle se perd
 int sceAudioOutputPannedBlocking(int c, int l, int r, void *b) {
     if (raz) { pow_sum = 0; pow_n = 0; peak_out = 0; vides = 0; raz = 0; }
     short *s = b; double bl = 0; for (int i = 0; i < 2048; i++) { bl += (double)s[i] * s[i]; pow_sum += (double)s[i] * s[i]; if (abs(s[i]) > peak_out) peak_out = abs(s[i]); } pow_n += 2048; bl = sqrt(bl / 2048); if (bl < min_bloc) min_bloc = bl; if (bl < 1) vides++;
@@ -65,7 +65,7 @@ int sceUsbGpsGetData(SceUsbGpsPositionData *p, SceUsbGpsSatelliteData *s) {
     sceRtcGetCurrentClockLocalTime(&p->datetime); p->quality = p->mode = gfix; p->latitude = glat; p->longitude = glon; p->speed = gkmh; p->course = gcap; p->altitude = 35; p->hdop = 1;
     s->num_sv_view = 9; for (int i = 0; i < 9; i++) { s->sv_view[i].id = i * 3 + 1; s->sv_view[i].snr = 25 + i * 2; s->sv_view[i].used = gfix && i < 7; } return 0;
 }
-static FILE *film; static int pcm = -1;
+
 static const unsigned int *clut; static const unsigned char *tex; static char want[64]; static volatile int saved;
 void sceGuClutLoad(int n, const void *p) { clut = p; } void sceGuTexImage(int l, int w, int h, int s, const void *p) { tex = p; } void *sceGuGetMemory(int n) { static double m[2048]; return m; }
 void sceGuSwapBuffers(void) {

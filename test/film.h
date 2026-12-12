@@ -1,4 +1,5 @@
 // Scenario filme : `FILM="ffmpeg ..." ./banc 6 cine`. Les lignes TITRE et COUPE datent les sequences pour le montage.
+void gfx_set_look(int, int, int);
 static void titre(const char *s) { printf("TITRE %.3f %s\n", frames / 60.0, s); fflush(stdout); }
 static void coupez(void) { printf("COUPE %.3f\n", frames / 60.0); fflush(stdout); }
 static int piste(const char *n) { for (int i = 0; i < ntracks; i++) if (strstr(tracks[i].path, n)) return i; return 0; }
@@ -20,6 +21,6 @@ static void essai6(void) {
     coupez(); cfg.zones = 1; Zone *z = &map_zones[map_nzones / 2]; poser(z->x, z->y + z->r / 2); gkmh = 45; gcap = 0; attend(.8f); titre("Zone de danger, sans position exacte"); attend(5); cfg.zones = 0;
     titre("Rappel de pause après deux heures"); route_s = 7199.5f; attend(5); gkmh = 0;
     titre("Journal, puis trace du trajet"); appui(R1); attend(1); appui(TRI); attend(.6f); appui(TRI); attend(1.5f); appui(DOWN); attend(.5f); appui(X); attend(5); appui(O); appui(L1); appui(L1); 
-    titre("Trois façades, couleurs au choix"); cfg.scene = 0; cfg.facade = 1; attend(2.2f); cfg.facade = 2; attend(2.2f); for (int i = 1; i < 6; i++) { cfg.car = i; extern void gfx_set_look(int, int, int); gfx_set_look(cfg.theme, cfg.car, 0); attend(.8f); } cfg.car = 0; gfx_set_look(cfg.theme, 0, 0); cfg.facade = 0;
+    titre("Trois façades, couleurs au choix"); cfg.scene = 0; cfg.facade = 1; attend(2.2f); cfg.facade = 2; attend(2.2f); for (int i = 1; i < 6; i++) { cfg.car = i; gfx_set_look(cfg.theme, cfg.car, 0); attend(.8f); } cfg.car = 0; gfx_set_look(cfg.theme, 0, 0); cfg.facade = 0;
     coupez(); cfg.ecran = 1; attend(121); titre("Écran de veille"); attend(6); coupez();
 }
