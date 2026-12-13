@@ -18,7 +18,7 @@
 #define C(i) (88 + (i))
 #define W(i) (120 + (i))                        // arbres de la carte, fond studio
 enum { M_LAND = 96, M_WATER, M_WOOD, M_PARK, M_CASE, M_MINOR, M_TERT, M_SEC, M_PRIM, M_TRUNK, M_MOTOR, M_RAIL,
-       M_ROUTE, M_ROUTE2, M_GRID, M_LABEL, M_WAVE = 117, M_LINE, M_FOAM };
+       M_ROUTE, M_ROUTE2, M_GRID, M_LABEL, M_WAVE = 117, M_LINE, M_FOAM, M_BATI = 128, M_BATI2 };   // batiments et leur ombre
 extern int gfx_t;                               // compteur d'images (vagues, scintillements)
 enum { L_BG = 112, L_OFF, L_DIM, L_ON, L_HOT };
 
@@ -29,6 +29,7 @@ void gfx_present(int scanlines);
 void gfx_set_look(int theme, int car, int night); // recalcule la palette
 void gfx_moment(int m);                           // lumiere du studio : 0 plein jour, 1 aube, 2 couchant (avant gfx_set_look)
 void gfx_set_cover(const unsigned char rgb[64][3]); // couleurs 160..223, reservees a la pochette
+void gfx_set_sat(const unsigned char (*rgb)[3], int n); // couleurs des photos : 130..159 puis 224..255 (62 au plus)
 unsigned char *gfx_prev(void);                  // derniere image envoyee a l'ecran
 void gfx_fade(float f);                           // 0 = noir, 1 = normal
 

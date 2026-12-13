@@ -407,13 +407,14 @@ static int sortie27(void) { for (int i = 0; i < rt_nmv; i++) if (!strncmp(rt_mv[
 static float metres(int peage) { float m = 0; for (int i = 1; i < rt_n; i++) if (peage ? rt_pts[i].peage : rt_pts[i].cls == 11) m += rt_pts[i].d - rt_pts[i - 1].d; return m; }
 static int nationale(void) { for (int i = 1; i < rt_n; i++) if (rt_pts[i].cls == 10) return 1; return 0; }
 static int teinte(int x0, int y0, int x1, int y1, int c) { int f = frames, n = 0; while (frames == f) usleep(100); for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) n += tex[y * 256 + x] == c; return n; }
+static int photos(int x0, int y0, int x1, int y1) { int f = frames, n = 0; while (frames == f) usleep(100); for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { int c = tex[y * 256 + x]; n += (c >= 130 && c < 160) || c >= 224; } return n; }   // cases des photos
 static void menu_gps(int n) { appui(TRI); for (int i = 0; i < n; i++) appui(DOWN); appui(X); attend(.2f); }
 static void essai10(void) {
     static const char *rap = "/PSP/GAME/PROBE/rapport.txt"; Config c; int n, sur; char *b; attend(9);
     // lancement d'avant interrompu : ni musique ni trajet ; carte memoire presque pleine ; heure donnee par le GPS
     CHECK(au_index < 0 && !cfg.going && rt_state == RT_NONE, "demarrage de secours : ni musique ni trajet repris");
     CHECK(dans(rap, "Demarrage de secours") && dans(rap, "01 fort.mp3"), "demarrage de secours note dans le rapport, avec le morceau");
-    CHECK(map_ok && map_feat == 7 && !strcmp(cfg.map, "ESSAI.pmp"), "carte d'essai : peages, sorties et lieux connus (%d)", map_feat);
+    CHECK(map_ok && (map_feat & 7) == 7 && !strcmp(cfg.map, "ESSAI.pmp"), "carte d'essai : peages, sorties et lieux connus (%d)", map_feat);
     ScePspDateTime t; heure(&t); int ecart = ((t.hour * 60 + t.minute) - (14 * 60 + (int)(us / 60000000)) + 1440) % 1440;
     CHECK(abs(cfg.hdelta - 4500) <= 2 && ecart >= 74 && ecart <= 76, "heure corrigee par le GPS : %+d s, %02d:%02d", cfg.hdelta, t.hour, t.minute);
     CHECK(disque(&c) && abs(c.hdelta - 4500) <= 2, "correction de l'heure enregistree"); photo("130_secours");
@@ -470,15 +471,56 @@ static void essai10(void) {
     CHECK(rt_state == RT_ARRIVED || !cfg.going, "arrive au parking"); suit = 0; gkmh = 0;
     b = lit("/PSP/GAME/PROBE/probe.run", &n); CHECK(b && n >= 1 && b[0] == '0', "30 s sans souci : le prochain lancement sera normal"); free(b);
 }
+// ---------- essai 11 : batiments au sol, sur la carte d'essai ----------
+static void prepare11(void) {
+    const char *d = "/PSP/GAME/PROBE/"; char p[200];
+    for (int i = 0; i < 5; i++) { snprintf(p, sizeof p, "%s%s", d, (const char *[]){"probe.cfg", "probe.tmp", "probe.bak", "rapport.txt", "probe.run"}[i]); unlink(path(p)); }
+    cfg_load(); cfg.gps = 1; cfg.autooff = 0; cfg.ecran = 0; cfg.aide = 0; cfg.gros = 0; cfg.depart = 1; cfg.night = 0; cfg.mode7 = 0; cfg.zoom = 0; cfg.autoplay = 0; strcpy(cfg.map, "ESSAI.pmp");
+    ecrit_cfg("/PSP/GAME/PROBE/probe.cfg", &cfg); memset(&cfg, 0, sizeof cfg); ici(0, -800); gcap = 0; gkmh = 0;
+}
+static void essai11(void) {
+    int b, o; attend(9);
+    CHECK(ui_etat(0) == 2 && map_ok && (map_feat & MF_BATI), "carte d'essai avec ses batiments (%d)", map_feat);
+    b = teinte(0, 12, 240, 110, 128); o = teinte(0, 12, 240, 110, 129); photo("140_batiments");
+    CHECK(b > 400 && o > 60, "rue de la Gare, de pres : maisons %d pixels, ombre %d", b, o);
+    cfg.zoom = 2; attend(.6f); b = teinte(0, 12, 240, 110, 128); photo("141_batiments_zoom");
+    CHECK(b > 150, "un peu plus haut : les maisons restent (%d pixels)", b);
+    cfg.zoom = 3; attend(.6f); b = teinte(0, 12, 240, 110, 128);
+    CHECK(b == 0, "de loin, plus de batiments : la carte reste lisible (%d)", b);
+    cfg.mode7 = 1; cfg.zoom = 1; attend(.6f); b = teinte(0, 12, 240, 110, 128); photo("142_batiments_mode7");
+    CHECK(b > 150, "Mode 7 : les maisons au sol (%d pixels)", b);
+    cfg.mode7 = 0; cfg.zoom = 1; ici(5640, -650); attend(1.5f); b = teinte(0, 12, 240, 110, 128); photo("143_batiments_mairie");
+    CHECK(b > 300, "pres de la mairie : maisons, mairie et hopital (%d pixels)", b);
+    // vue satellite : photos inventees (photos_essai.py), une couleur par niveau : 16 vert, 15 brun, 14 bleu, au-dessus gris
+    int vert = sat_teinte(64, 136, 60), brun = sat_teinte(156, 112, 64), bleu = sat_teinte(72, 96, 160), gris = sat_teinte(128, 128, 128), ph, r;
+    CHECK(sat_ok && sat_zmin == 9 && sat_zmax == 16 && vert != brun && brun != bleu && bleu != gris, "photos de la carte d'essai : niveaux %d a %d", sat_zmin, sat_zmax);
+    ici(0, -800); attend(1); menu_gps(10); attend(1.5f); ph = photos(0, 40, 240, 110); b = teinte(0, 40, 240, 110, vert); photo("144_satellite");
+    CHECK(cfg.sat && ph > 15000, "menu GPS, vue satellite : les photos couvrent la carte (%d pixels)", ph);
+    CHECK(b > ph * 3 / 4, "de pres, les photos les plus fines : niveau 16 (%d)", b);
+    CHECK(teinte(0, 12, 240, 110, 128) == 0 && teinte(0, 12, 240, 110, 101) > 40, "routes en traits fins, sans batiments (%d)", teinte(0, 12, 240, 110, 101));   // M_BATI, M_MINOR
+    cfg.zoom = 2; attend(1); CHECK(teinte(0, 40, 240, 110, brun) > photos(0, 40, 240, 110) * 3 / 4, "un peu plus haut : niveau 15");
+    cfg.zoom = 4; attend(1); CHECK(teinte(0, 40, 240, 110, bleu) > photos(0, 40, 240, 110) * 3 / 4, "plus haut : niveau 14"); photo("145_satellite_haut");
+    cfg.zoom = 6; attend(1); CHECK(teinte(0, 40, 240, 110, gris) > photos(0, 40, 240, 110) * 3 / 4, "de loin : les photos larges");
+    cfg.mode7 = 1; cfg.zoom = 1; attend(1.5f); photo("146_satellite_mode7"); b = teinte(0, 88, 240, 108, vert); ph = photos(0, 34, 240, 50);
+    CHECK(b > 2000 && ph > 1500 && teinte(0, 34, 240, 50, vert) < ph / 2, "Mode 7 : photos fines devant la voiture (%d), plus larges au loin (%d)", b, ph);
+    menu_gps(10); attend(.5f); CHECK(!cfg.sat && photos(0, 12, 240, 124) == 0, "vue satellite coupee : la carte habituelle revient");
+    // photos abimees : la carte reste, sans photos, et le rapport le dit
+    ecrit("/PSP/GAME/PROBE/maps/ESSAI.sat", "PSAT\1\0\0\0abime", 13);
+    for (int i = 0; i < 6 && ui_etat(0) != 4; i++) appui(R1); for (int i = 0; i < 5 && (ui_etat(&r), r / 10 % 100 != 2); i++) appui(TRI); appui(DOWN);
+    for (int i = 0; i < 4 && strcmp(cfg.map, "DEMO_LONDRES.pmp"); i++) { appui(RIGHT); attend(.5f); }
+    for (int i = 0; i < 4 && strcmp(cfg.map, "ESSAI.pmp"); i++) { appui(RIGHT); attend(.5f); }
+    CHECK(!strcmp(cfg.map, "ESSAI.pmp") && map_ok && !sat_ok && dans("/PSP/GAME/PROBE/rapport.txt", "Photos ESSAI.sat abimees"), "photos abimees : la carte reste, sans photos, et c'est note");
+    appui(DOWN); appui(DOWN); appui(X); attend(.2f); photo("147_sans_photos"); CHECK(!cfg.sat, "sans photos, la vue satellite reste coupee");
+}
 #include "film.h"
-static void *scenario(void *a) { (depart == 10 ? essai10 : depart == 9 ? essai9 : depart == 8 ? essai8 : depart == 7 ? essai7 : depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
+static void *scenario(void *a) { (depart == 11 ? essai11 : depart == 10 ? essai10 : depart == 9 ? essai9 : depart == 8 ? essai8 : depart == 7 ? essai7 : depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
 
 static void ancien(void) {                                     // fichier ecrit par la version precedente (936 octets, sans les ajouts)
     Config c; memset(&c, 0, sizeof c); c.theme = 1; c.repeat = 1; c.autoplay = 1; c.gps = 1; c.mode7 = 1; c.alert = 1; c.beep = 1; c.zoom = 2; c.odo = 60000; c.nfav = 1;
     ll_to_world(51.5138, -0.0984, &c.fav[0].x, &c.fav[0].y); strcpy(c.fav[0].name, "Saint Paul"); int m = 0x50524231, sz = offsetof(Config, odom); FILE *f = fopen(path("/PSP/GAME/PROBE/probe.cfg"), "wb"); fwrite(&m, 4, 1, f); fwrite(&sz, 4, 1, f); fwrite(&c, sz, 1, f); fclose(f);
 }
 int main(int argc, char **argv) {
-    char *av[2] = {"ms0:/PSP/GAME/PROBE/EBOOT.PBP", 0}; pthread_t t; depart = atoi(argv[1]); snprintf(root, sizeof root, "%s", argv[2]); if (depart == 1) ancien(); if (depart == 9) prepare9(); if (depart == 10) prepare10();
+    char *av[2] = {"ms0:/PSP/GAME/PROBE/EBOOT.PBP", 0}; pthread_t t; depart = atoi(argv[1]); snprintf(root, sizeof root, "%s", argv[2]); if (depart == 1) ancien(); if (depart == 9) prepare9(); if (depart == 10) prepare10(); if (depart == 11) prepare11();
     if (depart == 3) gfix = 0;
     if (depart == 6) { film = popen(getenv("FILM"), "w"); pcm = open("film.pcm", O_RDWR | O_CREAT | O_TRUNC, 0666); }
     pthread_create(&t, 0, scenario, 0); psp_main(1, av); pthread_join(t, 0); printf("essai %d : %d / %d\n", depart, total - bad, total); fflush(stdout); if (film) pclose(film); _exit(bad != 0);

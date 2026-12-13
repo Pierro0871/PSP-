@@ -57,7 +57,9 @@ Les réglages de tous les jours sont dans VOITURE, SON et GPS. Ceux qui servent 
 - **Détour** : un bouchon, des travaux ? Menu GPS → Détour. Les 3 prochains kilomètres sont évités, un message dit combien de minutes ça coûte, et les routes évitées s'affichent en tirets jaunes et noirs. S'il n'y a pas d'autre chemin, l'appli le dit et garde la route. Les routes évitées sont oubliées à la fin du trajet.
 - **Zones de danger** : une alerte à l'entrée d'une zone large (600 m de large au moins, 2 km hors agglomération, 4 km sur autoroute). La position exacte des radars n'est ni affichée ni enregistrée dans la carte, car les avertisseurs de radars sont interdits en France. Il faut refaire la carte avec la nouvelle version de l'outil. À couper dans RÉGLAGES.
 - **Diagnostic** : RÉGLAGES → Diagnostic GPS. L'appli relance le PSP-290, montre à quelle étape ça bloque, et écrit `PSP/GAME/PROBE/diagnostic.txt`. Ta position n'y figure pas.
-- **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, lieux utiles, détour, étapes, type de trajet, lieux importés, et « Voir tout le trajet » (X sur la carte revient sur la voiture).
+- **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, lieux utiles, détour, étapes, type de trajet, vue 2D / Mode 7, vue satellite, lieux importés, et « Voir tout le trajet » (X sur la carte revient sur la voiture).
+- **Bâtiments** : de près, les bâtiments s'affichent au sol, en gris avec une petite ombre, en 2D comme en Mode 7. De plus loin ils s'effacent pour garder la carte lisible. Ils viennent d'OpenStreetMap : refais ta carte pour les avoir (voir plus bas).
+- **Vue satellite** : Menu GPS → Vue satellite (ou RÉGLAGES → GPS). Les photos aériennes de l'IGN remplacent le fond de carte, en 2D comme en Mode 7. Les routes restent dessinées en traits fins, le trajet, la voiture et les lieux par-dessus. Le temps de lire une photo, la carte montre une version plus floue. Il faut une carte faite avec `--satellite` (voir plus bas), sinon un message le dit. « PHOTOS IGN » s'affiche dans le coin, comme le demande la licence.
 - **Lieux utiles** : stations-service, parkings, garages, aires d'autoroute, hôpitaux, pharmacies et toilettes. Pendant un trajet, ceux qui sont sur ta route passent en premier, en vert, avec la distance par la route. Un lieu déjà dépassé ne compte plus.
 - **Parking à l'arrivée** : à un kilomètre de la destination, l'appli propose le parking le plus proche (à moins de 600 m de l'arrivée). La question s'affiche sur l'écran CARTE. X : y aller. Rond : non. Une seule fois par destination.
 - **Lieux importés** : exporte tes lieux en GPX sur PC (la plupart des logiciels de cartes et de randonnée le font) et copie le fichier dans `PSP/GAME/PROBE/lieux/`. Menu GPS → Lieux importés, les plus proches en premier. Jusqu'à 200 lieux.
@@ -119,9 +121,19 @@ python tools/make_map.py --ville "Orléans" --rayon 20
 
 Le fichier `.pmp` arrive dans `maps/`. Copie-le dans `PSP/GAME/PROBE/maps/` sur la carte mémoire, puis choisis-le dans RÉGLAGES → Carte. `--centre 47.90,1.90 --nom maison` marche aussi à la place de `--ville`.
 
-La carte contient les routes, les noms de rues, les péages, les numéros et directions de sortie, les stations-service, parkings, garages, aires, hôpitaux, pharmacies et toilettes. Une carte faite avec une ancienne version de l'outil marche toujours, mais sans ces nouveautés.
+La carte contient les routes, les noms de rues, les péages, les numéros et directions de sortie, les stations-service, parkings, garages, aires, hôpitaux, pharmacies et toilettes, et les bâtiments dans 12 km autour du centre (`--batiments 20` pour 20 km, `--batiments 0` pour s'en passer). Une carte faite avec une ancienne version de l'outil marche toujours, mais sans ces nouveautés.
 
 Si tu as déjà la réponse d'Overpass dans un fichier (format JSON), `--osm fichier.json --centre 46.80,4.43` fabrique la carte sans rien télécharger.
+
+**Vue satellite** (France seulement) :
+
+```
+python tools/make_map.py --ville "Le Creusot" --rayon 15 --satellite
+```
+
+`--satellite` ajoute un fichier `.sat` à côté du `.pmp` : les photos aériennes de l'IGN, nettes (1,6 m par point) dans 6 km autour du centre, de plus en plus floues au-delà jusqu'au bord de la carte. `--satellite 10` les rend nettes sur 10 km. Copie les deux fichiers dans `PSP/GAME/PROBE/maps/`. Pour 6 km, compte environ 1 400 photos, 26 Mo et quelques minutes de téléchargement la première fois. Les photos restent ensuite dans `maps/cache/sat/` : refaire la carte ne les télécharge plus. Si le serveur de l'IGN est occupé, relance plus tard : seules les photos manquantes sont reprises.
+
+Avec [Pillow](https://pypi.org/project/pillow/) installé (`pip install pillow`), les couleurs sont choisies d'après les photos de ta région. Sans Pillow, l'outil prend une palette faite pour toute la France, un peu plus terne. `--satellite-dossier DOSSIER` prend des photos déjà sur le disque (`DOSSIER/z/x/y.jpg` ou `.png`) au lieu de les télécharger.
 
 ## Le GPS PSP-290
 
@@ -142,16 +154,18 @@ Sans module, RÉGLAGES → Source GPS → DEMO simule une voiture qui roule sur 
 - L'itinéraire dépend d'OpenStreetMap : il peut manquer un sens unique ou une interdiction. Les panneaux ont toujours raison.
 - Les limitations de vitesse viennent d'OpenStreetMap et peuvent manquer ou être fausses.
 - Pas de trafic en direct : tout est hors ligne.
+- La vue satellite ne couvre que la France : les photos viennent de l'IGN. Elles ont quelques années et ne montrent pas les travaux récents.
 
 ## Compiler soi-même
 
 Avec [pspdev](https://github.com/pspdev/pspdev) : `make`. Les graphismes se régénèrent avec `python tools/gen_assets.py`.
 
-`make -C test` (sous Linux) fait tourner toute l'appli sur une PSP simulée : musique, itinéraire, coupure de contact, fichiers et carte abîmés, batterie faible, touches au hasard. GitHub le lance à chaque envoi. `GRAINE=3 ACTIONS=3000 test/banc 8 dossier` appuie au hasard plus longtemps, sur une copie de `test/racine`.
+`make -C test` (sous Linux) fait tourner toute l'appli sur une PSP simulée : musique, itinéraire, bâtiments, vue satellite (avec des photos inventées), coupure de contact, fichiers, carte et photos abîmés, batterie faible, touches au hasard. GitHub le lance à chaque envoi. `GRAINE=3 ACTIONS=3000 test/banc 8 dossier` appuie au hasard plus longtemps, sur une copie de `test/racine`.
 
 ## Crédits
 
 - Cartes : © les contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL.
+- Photos aériennes : © IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
 - Décodeurs [dr_libs](https://github.com/mackron/dr_libs) et [stb_image](https://github.com/nothings/stb), police font8x8 : domaine public.
 - Voix : synthèse [Piper](https://github.com/rhasspy/piper), modèle français entraîné sur le corpus [SIWIS](https://datashare.ed.ac.uk/handle/10283/2353), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Pour mettre ta propre voix : `tools/voix.py`.
 

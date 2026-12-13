@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Petite carte d'essai, inventee, au format d'Overpass : autoroute a peage avec sortie 27, nationale gratuite,
-aires, hopital, pharmacie, toilettes, parkings. make -C test en fait ESSAI.pmp avec tools/make_map.py --osm."""
+aires, hopital, pharmacie, toilettes, parkings, batiments. make -C test en fait ESSAI.pmp avec tools/make_map.py --osm."""
 import json, math, sys
 LAT, LON = 46.80, 4.43                                   # vers Le Creusot ; x vers l'est, y vers le nord, en metres
 el = []; nid = [1000]
@@ -38,4 +38,11 @@ pt(3000, 255, highway='rest_area', name='Aire de la Combe'); zone(2000, 240, 15,
 zone(5450, -850, 40, amenity='hospital', name='Hôtel-Dieu'); pt(100, -650, amenity='pharmacy', name='Pharmacie de la Gare'); pt(3000, -1480, amenity='toilets')
 pt(5650, -650, amenity='parking', name='Parking de la Mairie', fee='no'); pt(4200, -1450, amenity='parking', name='Parking du Stade')
 pt(2500, -1480, amenity='fuel', brand='Total')
+# batiments : maisons le long de la rue de la Gare et de la rue de la Mairie, l'hopital ; un abri trop petit et un "building=no", ignores
+def bat(x, y, w, h, **tags): ids = [pt(x - w / 2, y - h / 2), pt(x + w / 2, y - h / 2), pt(x + w / 2, y + h / 2), pt(x - w / 2, y + h / 2)]; return voie(ids + ids[:1], **(tags or {'building': 'house'}))
+for y in range(-1400, -149, 35):
+    if abs(y + 600) > 30: bat(-24, y, 12, 10); bat(24, y + 12, 10, 14)
+for x in range(5640, 5900, 30): bat(x, -575, 14, 12); bat(x + 10, -628, 12, 12)
+bat(5450, -850, 50, 30, building='hospital'); bat(5530, -560, 30, 18, building='yes', name='Mairie')
+bat(45, -900, 3, 3, building='shed'); bat(-60, -900, 12, 12, building='no')
 json.dump({'elements': el}, open(sys.argv[1], 'w', encoding='utf-8') if len(sys.argv) > 1 else sys.stdout, ensure_ascii=False)

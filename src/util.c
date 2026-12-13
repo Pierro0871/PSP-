@@ -97,7 +97,7 @@ static void cfg_check(void) {                                   // un reglage ho
     lim(&cfg.eco, 0, 2); lim(&cfg.depart, 0, 3); lim(&cfg.dernier, 0, 3); lim(&cfg.aide, 0, 2); lim(&cfg.voixvol, 0, 4); if (cfg.jours < 0) cfg.jours = 0;
     lim(&cfg.hsv[0], 0, 359); lim(&cfg.hsv[1], 0, 100); lim(&cfg.hsv[2], 10, 100);
     for (int i = 0; i < 5; i++) lim(&cfg.band[i], -12, 12);
-    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff, &cfg.voix, &cfg.zones, &cfg.pause, &cfg.trace, &cfg.going}; for (int i = 0; i < 13; i++) *b[i] = !!*b[i];
+    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff, &cfg.voix, &cfg.zones, &cfg.pause, &cfg.trace, &cfg.going, &cfg.sat}; for (int i = 0; i < 14; i++) *b[i] = !!*b[i];
     if (!(cfg.odo >= 0 && cfg.odo < 1e7f)) cfg.odo = 0;
     if (!(cfg.best >= 0 && cfg.best < 100)) cfg.best = 0;
 }

@@ -13,7 +13,7 @@ typedef struct { unsigned int magic, ver, ntiles, o_idx, nnodes, o_nodes, nedges
                  int cx, cy, x0, y0, x1, y1, nbans, o_bans, nzones, o_zones, feat; } Hdr;   // feat : MF_PEAGE...
 typedef struct { unsigned char cls, max; unsigned short n; unsigned int name; short x0, y0, x1, y1; } Way;   // suivi de n x 2 short
 typedef struct { short x, y; unsigned int type, name; } Poi;
-enum { W_WOOD, W_PARK, W_WATER, W_LAND, W_RIVER, W_RAIL, W_MINOR, W_TERT, W_SEC, W_PRIM, W_TRUNK, W_MOTOR, W_POI = 16 };
+enum { W_WOOD, W_PARK, W_WATER, W_LAND, W_RIVER, W_RAIL, W_MINOR, W_TERT, W_SEC, W_PRIM, W_TRUNK, W_MOTOR, W_BATI, W_POI = 16 };
 #define NCACHE 48
 static struct { unsigned int key, age; unsigned char *d; int size; } cache[NCACHE];
 static unsigned int tickn; static int cache_bytes, budget;
@@ -45,7 +45,7 @@ static unsigned int bad[16]; static int nbad;                    // morceaux abi
 
 int map_open(const char *path) {
     Hdr h; const char *nom = strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
-    if (map_ok) { map_ok = 0; mf_close(&mf); } map_feat = 0;
+    if (map_ok) { map_ok = 0; mf_close(&mf); } map_feat = 0; sat_open(0);
     drop_cache(); free(idx); free(map_nodes); free(map_first); free(map_edges); free(map_search); free(map_names); free(map_bans); map_bans = 0; map_nbans = 0; free(map_zones); map_zones = 0; map_nzones = 0;
     idx = 0; map_nodes = 0; map_first = 0; map_edges = 0; map_search = 0; map_names = 0; map_nnodes = map_nedges = map_nsearch = nidx = 0; nbad = 0;
     if (mf_open(&mf, path) < 0) { rapport("Carte %s : impossible d'ouvrir le fichier", nom); return -1; }
@@ -69,7 +69,7 @@ int map_open(const char *path) {
     if (h.nzones > 0 && h.nzones < 20000 && (map_zones = load(h.o_zones, h.nzones * sizeof *map_zones))) map_nzones = h.nzones;
     if (!map_nnodes) { free(map_nodes); free(map_first); free(map_edges); map_nodes = 0; map_first = 0; map_edges = 0; }
     void *probe = malloc(14000000); budget = probe ? 8000000 : 2500000; free(probe);
-    map_feat = h.feat < 256 ? h.feat : 0; map_ok = 1; return 0;
+    map_feat = h.feat < 256 ? h.feat : 0; map_ok = 1; sat_open(path); return 0;
 }
 
 void map_list_next(int dir) {
@@ -97,8 +97,8 @@ static int tile_ok(const unsigned char *d, unsigned int size) {   // chaque trac
     }
     return npoi * sizeof(Poi) <= size - off[16];
 }
-static unsigned char *tile(int l, int x, int y, int *loads) {
-    unsigned int key = (unsigned)l << 28 | x << 14 | y; int a = 0, b = nidx - 1, f = -1;
+static unsigned char *tile_k(unsigned int key, int *loads) {      // morceau de la carte, lu au besoin (loads : lectures permises)
+    int a = 0, b = nidx - 1, f = -1;
     for (int i = 0; i < NCACHE; i++) if (cache[i].d && cache[i].key == key) { cache[i].age = tickn; return cache[i].d; }
     while (a <= b) { int m = (a + b) / 2; if (idx[m].key == key) { f = m; break; } if (idx[m].key < key) a = m + 1; else b = m - 1; }
     if (f < 0 || *loads <= 0) return 0;
@@ -117,6 +117,8 @@ static unsigned char *tile(int l, int x, int y, int *loads) {
         cache_bytes -= cache[o].size; free(cache[o].d); cache[o].d = 0;
     }
 }
+
+static unsigned char *tile(int l, int x, int y, int *loads) { return tile_k((unsigned)l << 28 | x << 14 | y, loads); }
 
 // ---------- projection ----------
 #define D0 70.0f                 // recul de la camera en pixels
@@ -152,11 +154,11 @@ int map_point(const View *v, int x, int y, int *sx, int *sy) {
     return *sx >= v->x0 && *sx < v->x1 && *sy >= v->y0 && *sy < v->y1;
 }
 
-static void fill(const short *p, int n, float tx, float ty, float k, int c) {
+static void fill(const short *p, int n, float tx, float ty, float k, int c, int dx) {      // dx : decalage en pixels (ombre, en 2D)
     static float q[1100]; static short o[2300]; int m = 0;
     if (n > 500) n = 500;
     for (int i = 0; i < n; i++) rot(p[i * 2] * k + tx, p[i * 2 + 1] * k + ty, &q[i * 2], &q[i * 2 + 1]);
-    if (!P.v->tilt) { for (int i = 0; i < n; i++) { float a = P.v->carx + q[i * 2], b = P.v->cary + q[i * 2 + 1]; o[i * 2] = a < -9999 ? -9999 : a > 9999 ? 9999 : a; o[i * 2 + 1] = b < -9999 ? -9999 : b > 9999 ? 9999 : b; } m = n; }
+    if (!P.v->tilt) { for (int i = 0; i < n; i++) { float a = P.v->carx + q[i * 2] + dx, b = P.v->cary + q[i * 2 + 1] + dx; o[i * 2] = a < -9999 ? -9999 : a > 9999 ? 9999 : a; o[i * 2 + 1] = b < -9999 ? -9999 : b > 9999 ? 9999 : b; } m = n; }
     else for (int i = 0, j = n - 1; i < n; j = i++) {            // decoupe au plan proche
         float za = D0 - q[j * 2 + 1], zb = D0 - q[i * 2 + 1], xa = q[j * 2], xb = q[i * 2]; int x, y;
         if ((za < ZN) != (zb < ZN)) { float t = (ZN - za) / (zb - za); persp(xa + (xb - xa) * t, ZN, &x, &y); o[m * 2] = x; o[m++ * 2 + 1] = y; }
@@ -180,6 +182,62 @@ static void ground(int ox, int oy, const View *v) {
     }
 }
 
+// vue satellite : photos IGN posees au sol ligne par ligne, comme le damier ; un point de photo par pixel, a chaque distance
+static const unsigned char *photo(int lv, int x, int y, int pr, int *sh, int *ou, int *ov) {
+    const unsigned char *t = sat_tuile(lv, x, y); int s, a, L, q; *sh = *ou = *ov = 0;
+    if (t) return t;
+    for (s = 1; s <= 7 && lv - s >= sat_zmin && !(t = sat_tuile(lv - s, x >> s, y >> s)); s++) {}
+    if (t) { *sh = s; *ou = (x & ((1 << s) - 1)) << 8; *ov = (y & ((1 << s) - 1)) << 8; }
+    for (L = lv; L >= sat_zmin && !sat_existe(L, x >> (lv - L), y >> (lv - L)); L--) {}   // la photo la plus fine qui existe ici
+    a = t ? lv - s : -1;
+    if (L > a && L >= sat_zmin) {                                // rien d'assez fin : d'abord trois niveaux au-dessus (une image floue vite), puis la bonne
+        q = a < L - 3 && L - 3 >= sat_zmin && sat_existe(L - 3, x >> (lv - L + 3), y >> (lv - L + 3)) ? L - 3 : L;
+        sat_veut(q, x >> (lv - q), y >> (lv - q), pr);
+    }
+    return t;
+}
+static void sat_sol(int ox, int oy, const View *v) {
+    float lm = log2f(v->mpp / mpu_f(v->cy));                     // unites monde par pixel pres de la voiture (log 2)
+    sat_debut();
+    for (int y = oy; y < v->y1; y++) {
+        float z = D0, k = 1, ry = y - v->cary;
+        if (v->tilt) { k = (y + .5f - P.hy) / (v->cary - P.hy); z = D0 / k; ry = D0 - z; if (z > ZF) continue; }
+        int lv = (int)(20.5f - lm - (v->tilt ? log2f(z / D0) : 0)); if (lv > sat_zmax) lv = sat_zmax; if (lv < sat_zmin) continue;
+        int s = 20 - lv, pr = abs(y - v->cary), t0x = (v->cx >> (s + 8)) - 32, t0y = (v->cy >> (s + 8)) - 32, ctu = -1, ctv = -1, sh = 0, ou = 0, ov = 0;
+        float wx, wy, ex, ey, f = 4096.0f / (1 << s); inv((ox - v->carx) / k, ry, &wx, &wy); inv((ox + 1 - v->carx) / k, ry, &ex, &ey);
+        int u = (v->cx - (t0x << (s + 8)) + wx) * f, w = (v->cy - (t0y << (s + 8)) + wy) * f, du = (ex - wx) * f, dw = (ey - wy) * f;   // 1/4096 de point de photo
+        unsigned char *d = fb + y * STRIDE; const unsigned char *t = 0;
+        for (int x = ox; x < v->x1; x++, u += du, w += dw) {
+            if ((u | w) < 0 || (u | w) >= 64 << 20) continue;
+            if (u >> 20 != ctu || w >> 20 != ctv) { ctu = u >> 20; ctv = w >> 20; t = photo(lv, t0x + ctu, t0y + ctv, pr, &sh, &ou, &ov); }
+            if (t) d[x] = t[(((w >> 12 & 255) + ov) >> sh) << 8 | ((u >> 12 & 255) + ou) >> sh];
+        }
+    }
+    sat_fin();
+}
+
+static void bati(const View *v, float lx, float ly, float hx, float hy) {   // batiments : grille du niveau 15 (835 m), cles a part, seulement de pres
+    if (!(map_feat & MF_BATI) || v->mpp > (v->tilt ? 1.6f : 2.6f)) return;
+    if (v->tilt) {                                               // en Mode 7, pas plus loin que 300 pixels de profondeur : au-dela ils sont minuscules
+        float zf = 300, hw = (v->x1 - v->x0) / 2 + 4, cr[4][2] = {{-hw * ZN / D0, D0 - ZN}, {hw * ZN / D0, D0 - ZN}, {-hw * zf / D0, D0 - zf}, {hw * zf / D0, D0 - zf}};
+        lx = ly = 1e12f; hx = hy = -1e12f;
+        for (int i = 0; i < 4; i++) { float x, y; inv(cr[i][0], cr[i][1], &x, &y); if (x < lx) lx = x; if (x > hx) hx = x; if (y < ly) ly = y; if (y > hy) hy = y; }
+    }
+    int ax = (v->cx + (int)lx) >> 13, bx = (v->cx + (int)hx) >> 13, ay = (v->cy + (int)ly) >> 13, by = (v->cy + (int)hy) >> 13, loads = 1;
+    if (ax < 0 || ay < 0 || (bx - ax + 1) * (by - ay + 1) > 12) return;
+    for (int ty = ay; ty <= by; ty++) for (int tx = ax; tx <= bx; tx++) {
+        unsigned char *d = tile_k(0xC0000000u | (unsigned)tx << 15 | ty, &loads); if (!d) continue;
+        float wx = (tx << 13) - v->cx, wy = (ty << 13) - v->cy, x0 = (lx - wx) * 2, y0 = (ly - wy) * 2, x1 = (hx - wx) * 2, y1 = (hy - wy) * 2;   // vue, en unites du morceau
+        const unsigned int *off = (unsigned int *)(d + 4); const unsigned char *p = d + off[W_BATI], *e = d + off[W_BATI + 1];
+        while (p < e) {
+            const Way *w = (Way *)p; const short *q = (short *)(p + sizeof(Way)); p += sizeof(Way) + w->n * 4;
+            if (w->n < 3 || w->x1 < x0 || w->x0 > x1 || w->y1 < y0 || w->y0 > y1) continue;
+            if (!v->tilt) fill(q, w->n, wx, wy, .5f, M_BATI2, 1);     // ombre d'un pixel : un peu de relief
+            fill(q, w->n, wx, wy, .5f, M_BATI, 0);
+        }
+    }
+}
+
 void map_draw(const View *v, int t) {
     static const unsigned char col[12] = {M_WOOD, M_PARK, M_WATER, M_LAND, M_WATER, M_RAIL, M_MINOR, M_TERT, M_SEC, M_PRIM, M_TRUNK, M_MOTOR};
     static const unsigned char wm[12] = {0, 0, 0, 0, 9, 3, 6, 8, 9, 11, 13, 17};
@@ -194,6 +252,7 @@ void map_draw(const View *v, int t) {
     }
     ground(ox, oy, v);
     if (!map_ok) { clip_reset(); return; }
+    int sat = cfg.sat && sat_ok; if (sat) sat_sol(ox, oy, v);       // photos : les routes restent, en traits fins
     // zone visible en coordonnees monde
     float lx = 1e12f, ly = 1e12f, hx = -1e12f, hy = -1e12f; float cr[4][2];
     if (v->tilt) { float zn = ZN, zf = ZF, hw = (v->x1 - v->x0) / 2 + 4; cr[0][0] = -hw * zn / D0; cr[0][1] = D0 - zn; cr[1][0] = -cr[0][0]; cr[1][1] = D0 - zn; cr[2][0] = -hw * zf / D0; cr[2][1] = D0 - zf; cr[3][0] = -cr[2][0]; cr[3][1] = D0 - zf; }
@@ -212,15 +271,16 @@ void map_draw(const View *v, int t) {
         unsigned char *d = tile(lod, x, y, &loads); if (!d) continue;
         T_[nt].d = d; T_[nt].tx = wx; T_[nt].ty = wy; T_[nt].x0 = (lx - wx) / k; T_[nt].y0 = (ly - wy) / k; T_[nt].x1 = (hx - wx) / k; T_[nt].y1 = (hy - wy) / k; nt++;
     }
-    for (int pass = 0; pass < 4; pass++) for (int c = pass ? (pass == 1 ? W_MINOR : pass == 3 ? W_PRIM : W_RIVER) : 0; c <= (pass ? W_MOTOR : W_LAND); c++) {
+    for (int pass = sat ? 2 : 0; pass < (sat ? 3 : 4); pass++) for (int c = pass ? (pass == 1 ? W_MINOR : pass == 3 ? W_PRIM : sat ? W_MINOR : W_RIVER) : 0; c <= (pass ? W_MOTOR : W_LAND); c++) {
+        if (pass == 1 && c == W_MINOR) bati(v, lx, ly, hx, hy);     // sur les surfaces, sous les routes
         if (pass == 1 && v->tilt && c == W_MINOR && v->mpp > 2) continue;
         for (int i = 0; i < nt; i++) {
             const unsigned int *off = (unsigned int *)(T_[i].d + 4); const unsigned char *p = T_[i].d + off[c], *e = T_[i].d + off[c + 1];
             while (p < e) {
                 const Way *w = (Way *)p; const short *q = (short *)(p + sizeof(Way)); p += sizeof(Way) + w->n * 4;
                 if (w->n < 2 || w->x1 < T_[i].x0 || w->x0 > T_[i].x1 || w->y1 < T_[i].y0 || w->y0 > T_[i].y1) continue;
-                if (!pass) { fill(q, w->n, T_[i].tx, T_[i].ty, k, col[c]); continue; }
-                float px0, py0, px1, py1, wd = wm[c] / v->mpp; rot(q[0] * k + T_[i].tx, q[1] * k + T_[i].ty, &px0, &py0);
+                if (!pass) { fill(q, w->n, T_[i].tx, T_[i].ty, k, col[c], 0); continue; }
+                float px0, py0, px1, py1, wd = wm[c] / v->mpp * (sat ? .4f : 1); rot(q[0] * k + T_[i].tx, q[1] * k + T_[i].ty, &px0, &py0);
                 for (int j = 1; j < w->n; j++) { rot(q[j * 2] * k + T_[i].tx, q[j * 2 + 1] * k + T_[i].ty, &px1, &py1);
                     seg(px0, py0, px1, py1, wd, wmin[c], pass == 1 ? 1 : pass == 3 ? -1 : 0, pass == 1 ? M_CASE : pass == 3 ? M_LINE : col[c]); px0 = px1; py0 = py1; }
             }

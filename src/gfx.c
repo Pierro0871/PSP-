@@ -96,6 +96,8 @@ static void ramp(int base, int n, const unsigned int *st, int ns) {
 
 static unsigned char cov[64][3]; static int lt, lc, ln_;
 void gfx_set_cover(const unsigned char c[64][3]) { memcpy(cov, c, sizeof cov); gfx_set_look(lt, lc, ln_); }
+static unsigned char satp[62][3]; static int nsatp;
+void gfx_set_sat(const unsigned char (*c)[3], int n) { nsatp = n < 0 ? 0 : n > 62 ? 62 : n; memcpy(satp, c, nsatp * 3); gfx_set_look(lt, lc, ln_); }
 static void paint(void) {                                       // peinture perso : un degrade construit autour de la teinte choisie
     static const float k[6] = {.15f, .40f, .72f, 1, 1.12f, 1.2f}, w[6] = {0, 0, 0, 0, .38f, .78f}; unsigned int st[6];
     float h = cfg.hsv[0] / 60.0f, s = cfg.hsv[1] / 100.0f, v = cfg.hsv[2] * 2.55f; int q = (int)h % 6; float f = h - (int)h, a = 1 - s, b = 1 - s * f, c = 1 - s * (1 - f);
@@ -119,10 +121,11 @@ void gfx_set_look(int theme, int car, int night) {
         {0x180606, 0x2c0c0a, 0x8c2018, 0xff5840, 0xffd8c8}, {0x040c18, 0x0c1a30, 0x1c5090, 0x58b0ff, 0xe8f6ff}};
     lt = theme; lc = car; ln_ = night;
     memcpy(pal, base_pal, sizeof pal); memcpy(pal[160], cov, sizeof cov);
+    for (int i = 0; i < nsatp; i++) memcpy(pal[i < 30 ? 130 + i : 194 + i], satp[i], 3);
     theme &= 3;
     ramp(16, 16, sky[night != 0], 6); ramp(40, 8, aa[theme], 4); ramp(48, 8, bb[theme], 4); if (car == 6) paint(); else ramp(88, 8, cars[car % 6], 6);
     for (int i = 0; i < 16; i++) hex(96 + i, day[i]);
-    hex(117, 0x3c88c4); hex(118, 0xffe8b0); hex(119, 0x24272a);
+    hex(117, 0x3c88c4); hex(118, 0xffe8b0); hex(119, 0x24272a); hex(M_BATI, 0x4e4943); hex(M_BATI2, 0x151618);
     for (int i = 0; i < 5; i++) hex(112 + i, lcd[theme][i]);
     if (!night && moment) {                                      // fond de studio teinte : rose pale a l'aube, orange au couchant
         static const unsigned char te[2][3] = {{100, 88, 92}, {108, 84, 62}};

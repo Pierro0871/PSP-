@@ -53,6 +53,7 @@ typedef struct {
     int aide, jours, jour;       // aide des touches : 0 non, 1 les 5 premiers jours, 2 toujours ; jours d'utilisation, dernier jour compte
     int voixvol;                 // volume de la voix : 0 tres bas a 4 tres fort, 2 normal
     int hdelta;                  // secondes a ajouter a l'horloge de la PSP, d'apres le GPS
+    int sat;                     // vue satellite (si la carte a ses photos)
 } Config;
 extern Config cfg;
 extern char app_dir[256];
@@ -180,7 +181,7 @@ typedef struct { int x, y; unsigned int name; } Search;
 typedef struct { unsigned int to; unsigned short t, len; unsigned int name; } Edge; // t 1/10 s, len dm ; name : nom (24 bits), classe (4), peage (1), rond-point (bit 31)
 #define E_CLS(e) ((e).name >> 24 & 15)
 #define E_PEAGE(e) ((e).name >> 28 & 1)
-enum { MF_PEAGE = 1, MF_SORTIE = 2, MF_LIEUX = 4 }; extern int map_feat;        // ce que sait la carte (outil recent)
+enum { MF_PEAGE = 1, MF_SORTIE = 2, MF_LIEUX = 4, MF_BATI = 8 }; extern int map_feat;   // ce que sait la carte (outil recent)
 typedef struct { int x, y; } Node;
 typedef struct { unsigned int via, from, to; } Ban;                // virage interdit ; tries
 extern Ban *map_bans; extern int map_nbans;
@@ -200,6 +201,15 @@ double world_mpu(int y);                       // metres par unite monde
 void ll_to_world(double lat, double lon, int *x, int *y);
 void world_to_ll(int x, int y, double *lat, double *lon);
 float dist_m(int x0, int y0, int x1, int y1);
+// vue satellite (sat.c) : photos IGN du fichier .sat de la carte
+extern int sat_ok, sat_zmin, sat_zmax;         // photos presentes ; niveaux 9 (flou) a 16 (1,6 m par point)
+void sat_open(const char *carte);              // cherche le .sat a cote du .pmp
+void sat_vide(void);                           // oublie les photos decodees (memoire rendue)
+void sat_debut(void); void sat_fin(void);      // autour du dessin d'une image : prend la photo decodee, demande la suivante
+const unsigned char *sat_tuile(int z, int x, int y);   // photo en memoire (256 x 256 cases de palette), sinon 0
+int  sat_existe(int z, int x, int y);
+void sat_veut(int z, int x, int y, int prio);  // photo a lire ; la plus petite prio passe d'abord
+int  sat_teinte(int r, int g, int b);          // case de palette d'une couleur (essais)
 
 // ---------- trace du trajet ----------
 void tr_tick(float dt); void tr_flush(void); void tr_drop(int t0); int tr_load(int t0, Node **out);

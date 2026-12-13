@@ -910,12 +910,17 @@ static void detour_tick(void) {
     if (mn > 0) sprintf(b, "%d MIN DE PLUS", mn); else if (mn < 0) sprintf(b, "%d MIN DE MOINS", -mn); else strcpy(b, "MEME DUREE");
     ui_toast("Nouveau chemin", b);
 }
+static void vue_sat(void) {                                     // photos IGN sous la carte, si la carte les a
+    if (cfg.sat) { cfg.sat = 0; sat_vide(); }
+    else if (sat_ok) cfg.sat = 1;
+    else ui_toast("Pas de photos", map_ok ? "REFAIS LA CARTE AVEC --SATELLITE" : "AUCUNE CARTE");
+}
 static void scr_menu(int hit, int rep) {
     char b[48];
     if (menu == 1) {
-        static const char *it[12] = {"Chercher une adresse", "Derniers trajets", "Mes favoris", "Lieux utiles", "D\xe9tour", "\xc9tapes du trajet", "Enregistrer ce lieu", "Trajet", "Arr\xeater le guidage", "Vue 2D / Mode 7", "Lieux import\xe9s", "Voir tout le trajet"};
-        popup_list("MENU GPS", 12, rep); scrollbar_at(204, 37, 83, 12, 7, mtop);
-        for (int i = 0; i < 12; i++) popup_row(i, it[i], i == 7 ? rm[cfg.route] : i == 4 ? en_route() ? "EVITER 3 KM" : "" : "");
+        static const char *it[13] = {"Chercher une adresse", "Derniers trajets", "Mes favoris", "Lieux utiles", "D\xe9tour", "\xc9tapes du trajet", "Enregistrer ce lieu", "Trajet", "Arr\xeater le guidage", "Vue 2D / Mode 7", "Vue satellite", "Lieux import\xe9s", "Voir tout le trajet"};
+        popup_list("MENU GPS", 13, rep); scrollbar_at(204, 37, 83, 13, 7, mtop);
+        for (int i = 0; i < 13; i++) popup_row(i, it[i], i == 7 ? rm[cfg.route] : i == 4 ? en_route() ? "EVITER 3 KM" : "" : i == 10 ? cfg.sat && sat_ok ? "OUI" : "NON" : "");
         if (hit & B_X) switch (mcur) {
             case 0: menu = 0; if (map_ok) search_on = 1; else ui_toast("Aucune carte", "VOIR LE GUIDE : TOOLS/MAKE_MAP.PY"); break;
             case 1: menu = 4; mcur = mtop = 0; break;
@@ -927,8 +932,9 @@ static void scr_menu(int hit, int rep) {
             case 7: cfg.route = (cfg.route + 1) % 4; if ((cfg.going || apercu) && rt_state != RT_NONE) leg(); break;      // recalcule tout de suite
             case 8: guide_end(); menu = 0; break;
             case 9: cfg.mode7 ^= 1; menu = 0; break;
-            case 10: lieux_lis(); menu = 7; mcur = mtop = 0; break;
-            case 11: menu = 0; vue_trajet(); break;
+            case 10: vue_sat(); menu = 0; break;
+            case 11: lieux_lis(); menu = 7; mcur = mtop = 0; break;
+            case 12: menu = 0; vue_trajet(); break;
         } else if (hit & (B_O | B_TRI)) menu = 0;
     } else if (menu == 8) {
         popup_list("LIEUX UTILES", 7, rep);
@@ -1171,6 +1177,7 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
     View v = {follow ? car_x : panning ? panx : map_cx, follow ? car_y : panning ? pany : map_cy, follow && cfg.zoom < 6 ? car_hdg : 0,
               mz * (tilt ? .6f : 1), tilt, 0, 11, SW, bas, 120, follow ? (tilt ? g ? 94 : 104 : 88) : 67};
     map_draw(&v, T);
+    if (cfg.sat && sat_ok) { const char *s = "PHOTOS IGN"; int x = SW - 4 - w3(s); for (int a = -1; a < 2; a++) for (int c = -1; c < 2; c++) text3(x + a, bas - 8 + c, s, K); text3(x, bas - 8, s, N(6)); }   // licence : citer l'IGN
     draw_zones(&v); if (rt_state == RT_OK) { draw_evite(&v); draw_route(&v); }
     draw_trace(&v);
     if ((rt_state == RT_OK || rt_state == RT_BUSY) && map_point(&v, rt_dx, rt_dy, &sx, &sy)) spr_tint(&spr_ic_flag, sx - 1, sy - 10, N(7), R(5), 0, 1);
@@ -1408,7 +1415,7 @@ int ui_eco(void) {
     eco_on = cfg.eco == 2 || (cfg.eco == 1 && !scePowerIsPowerOnline() && bat >= 0 && bat < (eco_on ? 33 : 30)); return eco_on;
 }
 enum { O_CAR, O_PAINT, O_THEME, O_NIGHT, O_SCENE, O_METEO, O_FACADE, O_SCAN, O_EQ, O_FADER, O_FONDU, O_LOUD, O_SHUF, O_REP, O_LRC, O_GROS, O_ECRAN, O_AUTO, O_OFF, O_GPS, O_DIAG, O_MAP, O_VIEW, O_ALERT, O_ZONE, O_PAUSE, O_TRACE, O_BEEP, O_CONSO, O_TANK, O_ODO, O_HELP, O_DTOUR, O_DTRAJ, O_DVOIX, O_DALERT, O_DCONTACT, O_DVEILLE, O_DINTRO, O_PRENOM, O_ECO,
-       O_DEPART, O_VVOL, O_AIDE, O_RAPPORT, O_USINE, NOPT };
+       O_DEPART, O_VVOL, O_AIDE, O_RAPPORT, O_USINE, O_SAT, NOPT };
 static int aide_voulue(void) { return cfg.aide == 2 || (cfg.aide == 1 && cfg.jours <= 5); }
 static void scr_rapport(int hit) {                              // les derniers soucis notes dans rapport.txt
     static char l[7][100]; static int n, lu; char b[64];
@@ -1428,7 +1435,7 @@ static void scr_set(int hit, int rep, float dt_) {
     static int cur, top, help, sure, sure_id, sub;
     static const char *lab[NOPT] = {"Couleur Probe", "Peinture perso", "Cadrans", "\xc9" "clairage", "D\xe9" "cor K7", "Ambiance", "Fa\xe7" "ade", "Lignes CRT", "Son", "\xc9galiseur", "Fondu", "Volume route", "Lecture al\xe9" "atoire", "R\xe9p\xe9tition", "Paroles", "Gros affichage", "\xc9" "cran de veille", "D\xe9marrage auto", "Arr\xeat contact coup\xe9",
         "Source GPS", "Diagnostic GPS", "Carte", "Vue carte", "Alerte vitesse", "Zones de danger", "Rappel de pause", "Trace du trajet", "Guidage sonore", "Consommation", "R\xe9servoir", "Compteur \xe0 z\xe9ro", "Aide", "Visite guid\xe9" "e", "Trajet simul\xe9", "\xc9" "couter la voix", "Alertes", "Contact coup\xe9", "\xc9" "cran de veille", "Revoir le lancement", "Message d'accueil", "Mode \xe9" "co",
-        "\xc9" "cran de d\xe9part", "Volume de la voix", "Aide des touches", "Rapport de probl\xe8mes", "R\xe9glages d'usine"};
+        "\xc9" "cran de d\xe9part", "Volume de la voix", "Aide des touches", "Rapport de probl\xe8mes", "R\xe9glages d'usine", "Vue satellite"};
     static const char *th[4] = {"VERT", "AMBRE", "ROUGE", "BLEU"}, *ca[7] = {"ROUGE", "BLANC", "NOIR", "BLEU", "VERT", "ARGENT", "PERSO"}, *me[5] = {"STUDIO", "REFLETS", "PLUIE", "NEIGE", "BROUILLARD"}, *pa[3] = {"NON", "BANDEAU", "PLEIN ECRAN"}, *ec[4] = {"NON", "2 MIN", "5 MIN", "10 MIN"}, *fa[3] = {"FORD", "ALU", "NEON"}, *gu[3] = {"MUET", "BIPS", "VOIX"},
         *const *ni = nuits, *sc[NSCENE] = {"ARRIERE", "PROFIL", "CASSETTE", "PLATEAU", "INTERIEUR", "OSCILLOSCOPE", "PLASMA", "BARRES"}, *gr[3] = {"NON", "EN ROULANT", "TOUJOURS"}, *oo[2] = {"NON", "OUI"}, *rp[3] = {"NON", "TOUT", "1 TITRE"}, *gp[3] = {"COUPE", "PSP-290", "DEMO"}, *ec2[3] = {"NON", "BATTERIE < 30%", "TOUJOURS"},
         *dep[4] = {"K7", "CARTE", "BORD", "LE DERNIER"}, *vv[5] = {"TRES BAS", "BAS", "NORMAL", "FORT", "TRES FORT"}, *ai[3] = {"NON", "5 PREMIERS JOURS", "TOUJOURS"};
@@ -1440,7 +1447,7 @@ static void scr_set(int hit, int rep, float dt_) {
     // rubriques : triangle suivante, carre precedente ; chaque rubrique garde sa ligne
     // l'essentiel d'abord ; ce qui sert rarement est dans PLUS
     static const signed char rub[5][16] = {{O_CAR, O_PAINT, O_NIGHT, O_THEME, O_SCENE, O_METEO, O_FACADE, O_PRENOM, O_DEPART, -1}, {O_EQ, O_FADER, O_LOUD, O_SHUF, O_REP, O_LRC, -1},
-        {O_GPS, O_MAP, O_VIEW, O_BEEP, O_VVOL, O_GROS, O_ALERT, O_ZONE, O_PAUSE, -1},
+        {O_GPS, O_MAP, O_VIEW, O_SAT, O_BEEP, O_VVOL, O_GROS, O_ALERT, O_ZONE, O_PAUSE, -1},
         {O_AIDE, O_HELP, O_ECRAN, O_AUTO, O_OFF, O_ECO, O_FONDU, O_TRACE, O_DIAG, O_CONSO, O_TANK, O_ODO, O_SCAN, O_RAPPORT, O_USINE, -1},
         {O_DTOUR, O_DTRAJ, O_DVOIX, O_DALERT, O_DCONTACT, O_DVEILLE, O_DINTRO, -1}};
     static const char *rnom[5] = {"VOITURE", "SON", "GPS", "PLUS", "DEMO"}; static int rc[5], rt[5]; int tab = rub_tab;
@@ -1479,6 +1486,7 @@ static void scr_set(int hit, int rep, float dt_) {
         case O_GPS: demo_gps = -1; guide_end(); cfg.gps = (cfg.gps + d + 3) % 3; ui_loading("GPS"); gps_stop(); gps_start(); break;
         case O_MAP: guide_end(); panning = 0; ui_loading("LECTURE DE LA CARTE"); map_list_next(d); gps_start(); break;
         case O_VIEW: cfg.mode7 ^= 1; break;
+        case O_SAT: vue_sat(); break;
         case O_ALERT: cfg.alert ^= 1; break;
         case O_BEEP: { int g = ((cfg.beep ? 1 + cfg.voix : 0) + d + 3) % 3; cfg.beep = g > 0; cfg.voix = g == 2; if (g == 2) dire(V_200, V_DROITE, 1); else au_beep(1); break; }
         case O_ODO: if (hit & B_X) { if (sure > 0 && sure_id == id) { cfg.odo = 0; cfg.odom = 0; sure = 0; } else { sure = 200; sure_id = id; } } break;
@@ -1503,7 +1511,7 @@ static void scr_set(int hit, int rep, float dt_) {
     sprintf(con, "%d.%d L/100", cfg.conso / 10, cfg.conso % 10); sprintf(tan, "%d L", cfg.tank);
     const char *v[NOPT] = {ca[cfg.car], ">", th[cfg.theme & 3], ni[cfg.night], sc[cfg.scene], me[cfg.meteo], fa[cfg.facade], oo[cfg.scan], eq_names[cfg.eq], ">", fon, oo[cfg.loud], oo[cfg.shuffle], rp[cfg.repeat], pa[cfg.paroles], gr[cfg.gros], ec[cfg.ecran], oo[cfg.autoplay], oo[cfg.autooff], gp[cfg.gps], ">",
         cfg.map[0] ? cfg.map : "AUCUNE", cfg.mode7 ? "MODE 7" : "2D", oo[cfg.alert], oo[cfg.zones], oo[cfg.pause], oo[cfg.trace], gu[cfg.beep ? 1 + cfg.voix : 0], con, tan, odo, ">", "X", "X", "X", "X", "X", "X", "X", cfg.prenom[0] ? cfg.prenom : "AUCUN", ec2[cfg.eco % 3],
-        dep[cfg.depart & 3], vv[cfg.voixvol % 5], ai[cfg.aide % 3], rap, ">"};
+        dep[cfg.depart & 3], vv[cfg.voixvol % 5], ai[cfg.aide % 3], rap, ">", sat_ok ? oo[cfg.sat] : "PAS DE PHOTOS"};
     grid_bg(); header("", "");
     for (int i = 0, x = 3; i < 5; i++) { int w = w8(rnom[i]) + 6; if (i == tab) { rect(x, 12, w, 11, A(3)); hline(x, x + w - 1, 12, A(5)); } text8(x + 3, 13, rnom[i], i == tab ? N(7) : N(4)); x += w + 3; }
     { int x = SW - 11; short t[6] = {x, 20, x + 7, 20, x + 3, 14}; poly(t, 3, B(6)); }
