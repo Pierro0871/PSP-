@@ -10,7 +10,7 @@
 #define WORLD 268435456.0
 typedef struct { unsigned int key, off, size; } TIdx;
 typedef struct { unsigned int magic, ver, ntiles, o_idx, nnodes, o_nodes, nedges, o_first, o_edges, nsearch, o_search, names, o_names;
-                 int cx, cy, x0, y0, x1, y1, nbans, o_bans, nzones, o_zones, pad; } Hdr;
+                 int cx, cy, x0, y0, x1, y1, nbans, o_bans, nzones, o_zones, feat; } Hdr;   // feat : MF_PEAGE...
 typedef struct { unsigned char cls, max; unsigned short n; unsigned int name; short x0, y0, x1, y1; } Way;   // suivi de n x 2 short
 typedef struct { short x, y; unsigned int type, name; } Poi;
 enum { W_WOOD, W_PARK, W_WATER, W_LAND, W_RIVER, W_RAIL, W_MINOR, W_TERT, W_SEC, W_PRIM, W_TRUNK, W_MOTOR, W_POI = 16 };
@@ -18,7 +18,7 @@ enum { W_WOOD, W_PARK, W_WATER, W_LAND, W_RIVER, W_RAIL, W_MINOR, W_TERT, W_SEC,
 static struct { unsigned int key, age; unsigned char *d; int size; } cache[NCACHE];
 static unsigned int tickn; static int cache_bytes, budget;
 
-int map_ok, map_cx, map_cy, map_nnodes, map_nedges, map_nsearch;
+int map_ok, map_cx, map_cy, map_nnodes, map_nedges, map_nsearch, map_feat;
 Node *map_nodes; unsigned int *map_first; Edge *map_edges; Search *map_search; char *map_names; Ban *map_bans; int map_nbans; Zone *map_zones; int map_nzones;
 static TIdx *idx; static int nidx; static MFile mf; static unsigned int names_size;
 static const int lz[3] = {14, 11, 8};
@@ -45,7 +45,7 @@ static unsigned int bad[16]; static int nbad;                    // morceaux abi
 
 int map_open(const char *path) {
     Hdr h; const char *nom = strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
-    if (map_ok) { map_ok = 0; mf_close(&mf); }
+    if (map_ok) { map_ok = 0; mf_close(&mf); } map_feat = 0;
     drop_cache(); free(idx); free(map_nodes); free(map_first); free(map_edges); free(map_search); free(map_names); free(map_bans); map_bans = 0; map_nbans = 0; free(map_zones); map_zones = 0; map_nzones = 0;
     idx = 0; map_nodes = 0; map_first = 0; map_edges = 0; map_search = 0; map_names = 0; map_nnodes = map_nedges = map_nsearch = nidx = 0; nbad = 0;
     if (mf_open(&mf, path) < 0) { rapport("Carte %s : impossible d'ouvrir le fichier", nom); return -1; }
@@ -69,7 +69,7 @@ int map_open(const char *path) {
     if (h.nzones > 0 && h.nzones < 20000 && (map_zones = load(h.o_zones, h.nzones * sizeof *map_zones))) map_nzones = h.nzones;
     if (!map_nnodes) { free(map_nodes); free(map_first); free(map_edges); map_nodes = 0; map_first = 0; map_edges = 0; }
     void *probe = malloc(14000000); budget = probe ? 8000000 : 2500000; free(probe);
-    map_ok = 1; return 0;
+    map_feat = h.feat < 256 ? h.feat : 0; map_ok = 1; return 0;
 }
 
 void map_list_next(int dir) {
@@ -226,9 +226,12 @@ void map_draw(const View *v, int t) {
             }
         }
     }
-    // etiquettes : villes et stations-service
+    // etiquettes : villes, puis les lieux utiles ; de loin, seulement stations-service et aires
+    static const unsigned char ordre[] = {1, 2, 3, 8, 11, 9, 12, 13, 10, 14};
+    static const Sprite *const ic[] = {&spr_ic_fuel, &spr_ic_park, &spr_ic_tool, &spr_ic_aire, &spr_ic_hosto, &spr_ic_pharma, &spr_ic_wc};
+    const unsigned char c1[] = {Y(5), M_WAVE, G(5), G(6), B(5), G(6), N(7)}, c2[] = {N(1), N(1), N(1), N(1), N(7), N(1), N(1)};
     struct { short x0, y0, x1, y1; } used[14]; int nu = 0;
-    for (int ty = 1; ty <= (v->mpp < 2.2f ? 10 : 8); ty++) for (int i = 0; i < nt; i++) {
+    for (int o = 0; o < (v->mpp < 2.2f ? 10 : 5); o++) for (int i = 0, ty = ordre[o]; i < nt; i++) {
         const unsigned int *off = (unsigned int *)(T_[i].d + 4); const Poi *q = (Poi *)(T_[i].d + off[16]); int n = ((unsigned short *)T_[i].d)[1];
         for (int j = 0; j < n && nu < 14; j++) if ((int)q[j].type == ty) {
             float rx, ry; int sx, sy; rot(q[j].x * k + T_[i].tx, q[j].y * k + T_[i].ty, &rx, &ry);
@@ -238,7 +241,7 @@ void map_draw(const View *v, int t) {
             for (int u = 0; u < nu; u++) if (x < used[u].x1 + 3 && x + w + 3 > used[u].x0 && y < used[u].y1 + 3 && y + 9 > used[u].y0) hit = 1;
             if (hit) continue;
             used[nu].x0 = x; used[nu].x1 = x + w; used[nu].y0 = y; used[nu++].y1 = y + (ty >= 8 ? 11 : 6);
-            if (ty >= 8) { rect(x - 1, y - 1, 13, 13, K); spr_tint(ty == 8 ? &spr_ic_fuel : ty == 9 ? &spr_ic_park : &spr_ic_tool, x, y, ty == 8 ? Y(5) : ty == 9 ? M_WAVE : G(5), N(1), 0, 1); }
+            if (ty >= 8) { rect(x - 1, y - 1, 13, 13, K); spr_tint(ic[ty - 8], x, y, c1[ty - 8], c2[ty - 8], 0, 1); }
             else { for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) if (a || b) text3(x + a, y + b, s, K); text3(x, y, s, ty == 1 ? Y(6) : M_LABEL); }
         }
     }

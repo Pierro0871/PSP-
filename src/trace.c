@@ -33,7 +33,7 @@ void tr_tick(float dt) {                                       // un point tous 
     if (!cfg.trace || cfg.gps != 1 || gps.state != GPS_FIX || car_kmh < 5 || !ntrips || !car_ok) return;
     if (trips[0].t0 != t0) { tr_flush(); nb = 0; t0 = trips[0].t0; pos = -1; vierge = 1; }
     float d = vierge ? 1e9f : dist_m(lx, ly, car_x, car_y), c = fabsf(fmodf(car_hdg - lc + 900, 360) - 180); if (d < 60 && (d < 8 || c < 8)) return;
-    double la, lo; ScePspDateTime t; world_to_ll(car_x, car_y, &la, &lo); sceRtcGetCurrentClockLocalTime(&t); vierge = 0; lx = car_x; ly = car_y; lc = car_hdg;
+    double la, lo; ScePspDateTime t; world_to_ll(car_x, car_y, &la, &lo); heure(&t); vierge = 0; lx = car_x; ly = car_y; lc = car_hdg;
     if (nb > 5800) tr_flush(); if (nb > 5800) return;
     nb += sprintf(buf + nb, "<trkpt lat=\""); nb += deg(buf + nb, la); nb += sprintf(buf + nb, "\" lon=\""); nb += deg(buf + nb, lo);
     nb += sprintf(buf + nb, "\"><ele>%d</ele><time>%04d-%02d-%02dT%02d:%02d:%02d</time></trkpt>\n", (int)gps.alt, t.year, t.month, t.day, t.hour, t.minute, t.second);

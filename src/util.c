@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <psprtc.h>
+#include <psputility.h>
 #include "app.h"
 
 // ---------- fichiers ----------
@@ -92,7 +93,7 @@ static void cfg_check(void) {                                   // un reglage ho
     for (int i = 0; i < 4; i++) cfg.step[i].name[47] = 0;
     lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 6); lim(&cfg.night, 0, 4); lim(&cfg.eq, 0, 6); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 7); lim(&cfg.zoom, 0, 9);
     lim(&cfg.conso, 40, 200); lim(&cfg.tank, 30, 90); if (cfg.fuelm < 0) cfg.fuelm = 0; if (cfg.lastpos < 0) cfg.lastpos = 0; lim(&cfg.odom, 0, 999);
-    lim(&cfg.route, 0, 2); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 4); lim(&cfg.paroles, 0, 2); lim(&cfg.ecran, 0, 3); lim(&cfg.gros, 0, 2); lim(&cfg.facade, 0, 2);
+    lim(&cfg.route, 0, 3); lim(&cfg.hdelta, -2000000000, 2000000000); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 4); lim(&cfg.paroles, 0, 2); lim(&cfg.ecran, 0, 3); lim(&cfg.gros, 0, 2); lim(&cfg.facade, 0, 2);
     lim(&cfg.eco, 0, 2); lim(&cfg.depart, 0, 3); lim(&cfg.dernier, 0, 3); lim(&cfg.aide, 0, 2); lim(&cfg.voixvol, 0, 4); if (cfg.jours < 0) cfg.jours = 0;
     lim(&cfg.hsv[0], 0, 359); lim(&cfg.hsv[1], 0, 100); lim(&cfg.hsv[2], 10, 100);
     for (int i = 0; i < 5; i++) lim(&cfg.band[i], -12, 12);
@@ -175,7 +176,7 @@ void rapport_ecris(void) {
     int fd = sceIoOpen(p, PSP_O_RDONLY, 0777), sz = 0; if (fd >= 0) { sz = sceIoLseek32(fd, 0, PSP_SEEK_END); sceIoClose(fd); }
     if (sz > 32000) { snprintf(q, sizeof q, "%s/rapport.old", app_dir); sceIoRemove(q); sceIoRename(p, q); }   // on garde la fin de l'histoire
     fd = sceIoOpen(p, PSP_O_WRONLY | PSP_O_CREAT, 0777); if (fd < 0) { rq_r = rq_w; return; }
-    sceIoLseek32(fd, 0, PSP_SEEK_END); ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
+    sceIoLseek32(fd, 0, PSP_SEEK_END); ScePspDateTime d; heure(&d);
     while (rq_r != rq_w) { int n = snprintf(l, sizeof l, "%04d-%02d-%02d %02d:%02d  %s\r\n", d.year, d.month, d.day, d.hour, d.minute, rq[rq_r % NRQ]); sceIoWrite(fd, l, n); rq_r++; }
     sceIoClose(fd);
 }
@@ -189,3 +190,53 @@ int rapport_lis(char l[][100], int max) {                         // les dernier
     free(b); return n;
 }
 void rapport_efface(void) { char p[300]; snprintf(p, sizeof p, "%s/rapport.txt", app_dir); sceIoRemove(p); rapport_n = 0; nvus = 0; }
+
+// ---------- heure : celle de la PSP, corrigee par le GPS (cfg.hdelta secondes de plus) ----------
+static long jours_de(int y, int m, int d) {                     // jours depuis le 1er janvier 1970
+    y -= m <= 2; long era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+}
+static void date_de(long z, int *y, int *m, int *d) {
+    z += 719468; long era = (z >= 0 ? z : z - 146096) / 146097, doe = z - era * 146097, yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    long doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153; *d = doy - (153 * mp + 2) / 5 + 1; *m = mp < 10 ? mp + 3 : mp - 9; *y = yoe + era * 400 + (*m <= 2);
+}
+static long long secondes(const ScePspDateTime *t) { return (long long)jours_de(t->year, t->month, t->day) * 86400 + t->hour * 3600 + t->minute * 60 + t->second; }
+void heure(ScePspDateTime *t) {
+    sceRtcGetCurrentClockLocalTime(t); if (!cfg.hdelta) return;
+    long long s = secondes(t) + cfg.hdelta; long z = (long)(s >= 0 ? s / 86400 : (s - 86399) / 86400); int r = (int)(s - (long long)z * 86400), y, m, d;
+    date_de(z, &y, &m, &d); t->year = y; t->month = m; t->day = d; t->hour = r / 3600; t->minute = r / 60 % 60; t->second = r % 60;
+}
+int heure_gps(int an, int mois, int jour, int h, int mi, int s) {     // heure UTC du GPS ; 1 si l'horloge avait 2 minutes d'ecart ou plus
+    if (an < 2024 || an > 2100 || mois < 1 || mois > 12 || jour < 1 || jour > 31 || h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 60) return 0;
+    int tz = 60, ete = 0; if (sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_TIMEZONE, &tz) < 0 || tz < -720 || tz > 840) tz = 60;
+    if (sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_DAYLIGHTSAVINGS, &ete) < 0) ete = 0;
+    long long u = (long long)jours_de(an, mois, jour) * 86400 + h * 3600 + mi * 60 + s;
+    if (tz == 0 || tz == 60 || tz == 120) {                       // Europe : heure d'ete du dernier dimanche de mars au dernier dimanche d'octobre, a 1 h UTC
+        long a = jours_de(an, 3, 31), b = jours_de(an, 10, 31); a -= (a + 4) % 7; b -= (b + 4) % 7;   // le 1/1/1970 etait un jeudi
+        ete = u >= a * 86400LL + 3600 && u < b * 86400LL + 3600;
+    }
+    ScePspDateTime t; sceRtcGetCurrentClockLocalTime(&t);
+    long long d = u + (tz + (ete ? 60 : 0)) * 60LL - secondes(&t); if (d > 2000000000LL || d < -2000000000LL) return 0;
+    int n = d > -60 && d < 60 ? 0 : (int)d, avant = cfg.hdelta; cfg.hdelta = n;      // moins d'une minute : la PSP est a l'heure
+    return n - avant >= 120 || avant - n >= 120;
+}
+
+// ---------- carte memoire ----------
+int libre_ko(void) {                                             // place libre, en Ko ; -1 si on ne sait pas
+    struct { unsigned int max_clusters, free_clusters, max_sectors, sector_size, sector_count; } c; void *p = &c; char dev[8] = "ms0:";
+    if (app_dir[0] && app_dir[3] == ':') snprintf(dev, sizeof dev, "%.4s", app_dir);       // ef0: sur PSP Go
+    memset(&c, 0, sizeof c); if (sceIoDevctl(dev, 0x02425818, &p, sizeof p, 0, 0) < 0 || !c.sector_size) return -1;
+    long long k = (long long)c.free_clusters * c.sector_count * c.sector_size / 1024; return k > 0x7fffffff ? 0x7fffffff : (int)k;
+}
+
+// ---------- demarrage de secours : probe.run compte les lancements qui n'ont pas tenu 30 secondes ----------
+static void run_ecris(int n) {
+    char p[300], b[8]; snprintf(p, sizeof p, "%s/probe.run", app_dir); int fd = sceIoOpen(p, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (fd >= 0) { int l = snprintf(b, sizeof b, "%d", n); sceIoWrite(fd, b, l); sceIoClose(fd); }
+}
+int demarrage(void) {                                            // > 0 : le lancement d'avant s'est arrete en route
+    char p[300]; int len, n = 0; snprintf(p, sizeof p, "%s/probe.run", app_dir); char *b = slurp(p, &len);
+    if (b) { n = atoi(b); free(b); } if (n < 0 || n > 99) n = 0;
+    run_ecris(n + 1); return n;
+}
+void demarrage_ok(void) { run_ecris(0); }

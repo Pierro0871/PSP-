@@ -28,7 +28,9 @@ enum { PSP_AUDIO_NEXT_CHANNEL = -1, PSP_AUDIO_FORMAT_STEREO = 0, PSP_AUDIO_VOLUM
 static inline int sceAudioChReserve(int a, int b, int c) { return 0; } static inline int sceAudioChRelease(int c) { return 0; } int sceAudioOutputPannedBlocking(int c, int l, int r, void *b);
 // horloge
 typedef struct { unsigned short year, month, day, hour, minute, second; unsigned int microsecond; } ScePspDateTime;
-int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d); static inline int sceRtcGetCurrentTick(SceUInt64 *t) { *t = 12345; return 0; }
+int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d);
+enum { PSP_SYSTEMPARAM_ID_INT_TIMEZONE = 6, PSP_SYSTEMPARAM_ID_INT_DAYLIGHTSAVINGS = 7 }; int sceUtilityGetSystemParamInt(int id, int *v);
+int sceIoDevctl(const char *dev, unsigned int cmd, void *in, int inlen, void *out, int outlen); static inline int sceRtcGetCurrentTick(SceUInt64 *t) { *t = 12345; return 0; }
 // fichiers
 enum { PSP_O_RDONLY = 1, PSP_O_WRONLY = 2, PSP_O_CREAT = 0x200, PSP_O_TRUNC = 0x400, PSP_SEEK_SET = 0, PSP_SEEK_END = 2 };
 typedef struct { struct { int st_mode; int st_size; } d_stat; char d_name[256]; } SceIoDirent;

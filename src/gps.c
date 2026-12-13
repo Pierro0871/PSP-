@@ -51,7 +51,7 @@ static int gps_thread(SceSize a, void *arg) {
                     gps.sat[i].snr = s.sv_view[i].snr; gps.sat[i].used = s.sv_view[i].used; used += s.sv_view[i].used != 0; if (s.sv_view[i].snr > diag.snrmax) diag.snrmax = s.sv_view[i].snr; }
                 gps.nsat = n; gps.nused = used; if (n > diag.satmax) diag.satmax = n; gps.hdop = p.hdop;
                 int sec = p.datetime.hour * 3600 + p.datetime.minute * 60 + p.datetime.second;
-                gps.hh = p.datetime.hour; gps.mm = p.datetime.minute; gps.ss = p.datetime.second;
+                gps.hh = p.datetime.hour; gps.mm = p.datetime.minute; gps.ss = p.datetime.second; gps.an = p.datetime.year; gps.mois = p.datetime.month; gps.jour = p.datetime.day;
                 if (p.quality && p.mode && (p.latitude != 0 || p.longitude != 0)) {
                     hadfix = 1; gps.lat = p.latitude; gps.lon = p.longitude; gps.speed = p.speed; gps.course = p.course; gps.alt = p.altitude;
                     if (sec != last) { last = sec; __sync_synchronize(); gps.stamp++; }

@@ -8,7 +8,7 @@
 Trip trips[MAXTRIP]; int ntrips; static int dirty; static float acc, secs;
 
 static int days(int y, int m, int d) { y -= m <= 2; int e = y / 400, o = y - e * 400, n = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1; return e * 146097 + o * 365 + o / 4 - o / 100 + n - 730425; }   // depuis le 1er janvier 2000
-int jr_now(void) { ScePspDateTime t; sceRtcGetCurrentClockLocalTime(&t); return days(t.year, t.month, t.day) * 1440 + t.hour * 60 + t.minute; }
+int jr_now(void) { ScePspDateTime t; heure(&t); return days(t.year, t.month, t.day) * 1440 + t.hour * 60 + t.minute; }
 void jr_date(int t, int *y, int *m, int *d) {
     int z = t / 1440 + 730425, e = z / 146097, o = z - e * 146097, a = (o - o / 1460 + o / 36524 - o / 146096) / 365, n = o - (365 * a + a / 4 - a / 100), p = (5 * n + 2) / 153;
     *d = n - (153 * p + 2) / 5 + 1; *m = p < 10 ? p + 3 : p - 9; *y = e * 400 + a + (*m <= 2);

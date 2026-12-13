@@ -23,11 +23,11 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 | Partout | L / R : changer d'écran (l'écran glisse). L et R ensemble : menu rapide (son, guidage, gros affichage, éclairage, décor, aléatoire, écran de nuit). START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
 | K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant, intérieur, oscilloscope, plasma, barres) |
 | DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Gauche / droite : lettre précédente ou suivante dans la liste des disques. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou, une fois le disque ouvert, options du titre (favori, à suivre, note sur 5) |
-| CARTE | Gauche / droite : morceau précédent ou suivant (mini-lecteur en bas à gauche). Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage. Avant le départ : X part, rond annule, gauche / droite change de type de trajet |
+| CARTE | Gauche / droite : morceau précédent ou suivant (mini-lecteur en bas à gauche). Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage. Avant le départ : X part, rond annule, gauche / droite change de type de trajet. Quand l'appli propose un parking ou une aire : X oui, rond non |
 | BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein, puis journal des trajets, où X montre la trace sur la carte |
 | RÉGLAGES | Triangle / carré : rubrique suivante ou précédente (VOITURE, SON, GPS, PLUS, DÉMO). Haut / bas, gauche / droite : changer |
 
-**Aide des touches** : en arrivant sur un écran, deux lignes en bas rappellent les touches. Une touche les cache. Elles s'affichent les cinq premiers jours ; RÉGLAGES → PLUS → Aide des touches : NON, 5 PREMIERS JOURS ou TOUJOURS.
+**Aide des touches** : en arrivant sur un écran, trois lignes en bas rappellent les touches. Une touche les cache. Elles s'affichent les cinq premiers jours ; RÉGLAGES → PLUS → Aide des touches : NON, 5 PREMIERS JOURS ou TOUJOURS.
 
 **Écran de départ** : RÉGLAGES → VOITURE → Écran de départ : K7, CARTE, BORD, ou LE DERNIER (celui que tu regardais en coupant le contact).
 
@@ -48,17 +48,22 @@ Les réglages de tous les jours sont dans VOITURE, SON et GPS. Ceux qui servent 
 
 ## GPS
 
-- **Avant de partir** : une fois la destination choisie, la carte montre tout le trajet avec la distance, la durée, l'heure d'arrivée et les kilomètres d'autoroute. X : partir. Gauche / droite : RAPIDE, COURT ou SANS AUTOROUTE. Rond : annuler. Si tu roules déjà (plus de 20 km/h pendant 4 secondes, avec le PSP-290), le guidage part tout seul.
+- **Avant de partir** : une fois la destination choisie, la carte montre tout le trajet avec la distance, la durée, l'heure d'arrivée, les kilomètres d'autoroute et, dedans, ceux à péage. X : partir. Gauche / droite : RAPIDE, COURT, SANS AUTOROUTE ou SANS PÉAGE. Rond : annuler. Si tu roules déjà (plus de 20 km/h pendant 4 secondes, avec le PSP-290), le guidage part tout seul.
 - **Sans signal** : tu peux choisir la destination avant que le GPS ait trouvé ta position. Le calcul part dès que le signal arrive.
 - **Voix** : « Dans deux cents mètres, tournez à droite ». RÉGLAGES → GPS → Guidage sonore : VOIX, BIPS ou MUET, et Volume de la voix : de TRÈS BAS à TRÈS FORT (un exemple se fait entendre). La musique baisse pendant les phrases.
 - **Bandeau** : distance, sens, nom de la rue et manœuvre d'après. Quand deux virages se suivent de près, la voix enchaîne : « tournez à droite, puis tournez à gauche ».
+- **Panneaux de sortie** : sur autoroute, le bandeau reprend le panneau de la route : fond bleu (vert sur les autres routes), numéro de sortie dans un cadre blanc, puis la direction indiquée. Le bandeau dit « PRENDS LA SORTIE ».
+- **Côté de l'arrivée** : quand la destination est en retrait de la route, le bandeau dit si elle est à gauche ou à droite.
+- **Détour** : un bouchon, des travaux ? Menu GPS → Détour. Les 3 prochains kilomètres sont évités, un message dit combien de minutes ça coûte, et les routes évitées s'affichent en tirets jaunes et noirs. S'il n'y a pas d'autre chemin, l'appli le dit et garde la route. Les routes évitées sont oubliées à la fin du trajet.
 - **Zones de danger** : une alerte à l'entrée d'une zone large (600 m de large au moins, 2 km hors agglomération, 4 km sur autoroute). La position exacte des radars n'est ni affichée ni enregistrée dans la carte, car les avertisseurs de radars sont interdits en France. Il faut refaire la carte avec la nouvelle version de l'outil. À couper dans RÉGLAGES.
 - **Diagnostic** : RÉGLAGES → Diagnostic GPS. L'appli relance le PSP-290, montre à quelle étape ça bloque, et écrit `PSP/GAME/PROBE/diagnostic.txt`. Ta position n'y figure pas.
-- **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, stations-service, parkings, garages, et « Voir tout le trajet » (X sur la carte revient sur la voiture).
+- **Menu GPS** (triangle sur CARTE) : adresse, derniers trajets, favoris, lieux utiles, détour, étapes, type de trajet, lieux importés, et « Voir tout le trajet » (X sur la carte revient sur la voiture).
+- **Lieux utiles** : stations-service, parkings, garages, aires d'autoroute, hôpitaux, pharmacies et toilettes. Pendant un trajet, ceux qui sont sur ta route passent en premier, en vert, avec la distance par la route. Un lieu déjà dépassé ne compte plus.
+- **Parking à l'arrivée** : à un kilomètre de la destination, l'appli propose le parking le plus proche (à moins de 600 m de l'arrivée). La question s'affiche sur l'écran CARTE. X : y aller. Rond : non. Une seule fois par destination.
 - **Lieux importés** : exporte tes lieux en GPX sur PC (la plupart des logiciels de cartes et de randonnée le font) et copie le fichier dans `PSP/GAME/PROBE/lieux/`. Menu GPS → Lieux importés, les plus proches en premier. Jusqu'à 200 lieux.
 - **Étapes** : choisis un lieu pendant un trajet, l'appli propose de l'ajouter en étape. Quatre au maximum, à retirer avec carré dans « Étapes du trajet ».
-- **Trajet** : RAPIDE, COURT ou SANS AUTOROUTE. Ce dernier évite les autoroutes autant que possible, sans les interdire.
-- **Interdictions de tourner** : respectées quand elles figurent dans OpenStreetMap. Une carte faite avec l'ancienne version de l'outil ne les contient pas, ni les parkings et garages : refais-la.
+- **Trajet** : RAPIDE, COURT, SANS AUTOROUTE ou SANS PÉAGE. Les deux derniers évitent les autoroutes ou les péages autant que possible, sans les interdire : si c'est le seul chemin, il est pris.
+- **Interdictions de tourner** : respectées quand elles figurent dans OpenStreetMap. Une carte faite avec une ancienne version de l'outil ne les contient pas, ni les péages, les numéros de sortie, les aires, hôpitaux, pharmacies et toilettes : refais-la. Les listes de lieux vides et le trajet SANS PÉAGE te le rappellent.
 
 ## Démo
 
@@ -86,7 +91,7 @@ RÉGLAGES → rubrique DÉMO, pour tout essayer à l'arrêt. Une touche arrête 
 - **Gros affichage** : RÉGLAGES → Gros affichage. Sur K7, CARTE et BORD, seulement le titre, la vitesse et la prochaine manœuvre, en très grand. EN ROULANT l'active au-dessus de 12 km/h et le coupe à l'arrêt ; TOUJOURS le garde.
 - **Journal** : les cent derniers trajets faits avec le GPS (date, distance, durée, moyenne, vitesse maxi). `PSP/GAME/PROBE/journal.csv` s'ouvre dans un tableur.
 - **Trace** : chaque trajet est enregistré dans `PSP/GAME/PROBE/traces/`, en GPX. Le fichier s'ouvre sur PC dans la plupart des logiciels de cartes. À couper dans RÉGLAGES → Trace du trajet.
-- **Rappel de pause** : la voix propose une pause après deux heures de conduite, puis toutes les demi-heures. Quinze minutes d'arrêt remettent le compteur à zéro.
+- **Rappel de pause** : la voix propose une pause après deux heures de conduite, puis toutes les demi-heures. Si une aire est sur ta route dans les 60 km (ou devant toi dans les 20 km, sans guidage), l'appli la propose : X y va, en étape si tu as un trajet. Quinze minutes d'arrêt remettent le compteur à zéro.
 - **Trajet repris** : si tu coupes le contact en route, le guidage et la musique reprennent au démarrage suivant. Le menu GPS garde tes six dernières destinations.
 - **Contact coupé** : quand le chargeur ne donne plus de courant, la musique se met en pause et la PSP s'endort au bout de 30 secondes. Une touche annule. Réglable dans RÉGLAGES → Arrêt contact coupé.
 - **Mode éco** : RÉGLAGES → PLUS. BATTERIE < 30 % (sans chargeur) ou TOUJOURS : processeur ralenti, 30 images par seconde, sans lignes CRT. « ECO » s'affiche en haut.
@@ -99,6 +104,9 @@ RÉGLAGES → rubrique DÉMO, pour tout essayer à l'arrêt. Une touche arrête 
 - **Copies de secours** : à chaque enregistrement, l'ancienne version de chaque fichier est gardée à côté (`probe.bak`, `notes.dat.bak`…). Les fichiers sont d'abord écrits à part, puis mis en place : couper le contact pendant une écriture ne les abîme pas. Si un fichier devient quand même illisible (carte mémoire fatiguée), l'appli reprend sa copie sans rien demander.
 - **Rapport de problèmes** : RÉGLAGES → PLUS → Rapport de problèmes. Les derniers soucis, datés : morceau illisible, carte abîmée, GPS qui ne répond pas, fichier repris de sa copie. Carré efface. Tout est aussi dans `PSP/GAME/PROBE/rapport.txt`, à envoyer si tu signales un problème.
 - **Carte abîmée** : un morceau de carte illisible est sauté, le reste s'affiche. Si le réseau routier est abîmé, la carte reste visible sans guidage.
+- **Démarrage de secours** : si la PSP s'est bloquée juste après le lancement (un morceau abîmé, par exemple), le lancement suivant ne reprend ni la musique ni le trajet. Un message le dit, et le rapport de problèmes note le morceau en cause. Le fichier `PSP/GAME/PROBE/probe.run` sert à le savoir : laisse-le.
+- **Heure juste** : au premier signal GPS, puis toutes les dix minutes, l'appli compare l'horloge de la PSP à l'heure des satellites, heure d'été comprise. Si la PSP avance ou retarde de plus d'une minute, l'heure affichée est corrigée, et un message le dit au-delà de deux minutes. Le journal, les traces et le rapport prennent l'heure corrigée. L'horloge de la PSP elle-même n'est pas touchée.
+- **Carte mémoire pleine** : au lancement, puis toutes les cinq minutes, l'appli regarde la place libre. Sous 2 Mo, un message prévient : les sauvegardes risquent de ne plus passer.
 - **Réglages d'usine** : RÉGLAGES → PLUS → Réglages d'usine, X deux fois. Les réglages reviennent à zéro, mais tes lieux, favoris, compteurs, consommation, prénom, musique et trajet en cours sont gardés.
 
 ## Faire la carte de ta région
@@ -110,6 +118,10 @@ python tools/make_map.py --ville "Orléans" --rayon 20
 ```
 
 Le fichier `.pmp` arrive dans `maps/`. Copie-le dans `PSP/GAME/PROBE/maps/` sur la carte mémoire, puis choisis-le dans RÉGLAGES → Carte. `--centre 47.90,1.90 --nom maison` marche aussi à la place de `--ville`.
+
+La carte contient les routes, les noms de rues, les péages, les numéros et directions de sortie, les stations-service, parkings, garages, aires, hôpitaux, pharmacies et toilettes. Une carte faite avec une ancienne version de l'outil marche toujours, mais sans ces nouveautés.
+
+Si tu as déjà la réponse d'Overpass dans un fichier (format JSON), `--osm fichier.json --centre 46.80,4.43` fabrique la carte sans rien télécharger.
 
 ## Le GPS PSP-290
 

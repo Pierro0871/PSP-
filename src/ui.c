@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include "gfx.h"
 #include "app.h"
 #include "ui.h"
@@ -26,7 +27,7 @@ int ui_is_night(void) {
     static const float rise[12] = {8.6f, 8, 7.1f, 7.1f, 6.3f, 5.8f, 6, 6.7f, 7.4f, 8.1f, 7.7f, 8.4f};
     static const float set[12] = {17.3f, 18.1f, 18.9f, 20.6f, 21.3f, 21.9f, 21.7f, 21, 20, 18.9f, 17.1f, 16.9f};
     moment = cfg.night == 3 ? 1 : cfg.night == 4 ? 2 : 0; arc = moment == 1 ? -1 : moment == 2 ? 1 : 0; gfx_moment(moment); if (cfg.night != 2) return cfg.night == 1;
-    ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
+    ScePspDateTime d; heure(&d);
     int m = (d.month + 11) % 12; float h = d.hour + d.minute / 60.0f;
     arc = (h - rise[m]) / (set[m] - rise[m]) * 2 - 1; if (arc < -1) arc = -1; if (arc > 1) arc = 1;
     moment = h < rise[m] + 1.2f ? 1 : h > set[m] - 1.5f ? 2 : 0; gfx_moment(moment); return h < rise[m] || h > set[m];
@@ -217,7 +218,7 @@ static void scene_interieur(float dt) {
     text3(34, 77, "X1000", A(4)); sprintf(b, "%d", (int)(car_kmh + .5f)); text3(87 - w3(b) / 2, 74, b, L_HOT);
     int cl = T / 20 & 1 ? cligno : 0; for (int s = 0; s < 2; s++) for (int i = 0; i < 4; i++) rect(s ? 71 - i : 60 + i, 47 - i, 1, 2 * i + 1, cl >> s & 1 ? G(6) : N(1)); if (isnight) rect(64, 79, 4, 2, B(6));
     for (int s = 0; s < 2; s++) { int x = 130 + s * 30; rect(x, 48, 27, 11, K); for (int j = 0; j < 4; j++) hline(x + 1, x + 25, 49 + j * 3, N(3)); rect(x + 12, 48, 2, 11, N(2)); }                        // aerateurs
-    ScePspDateTime t; sceRtcGetCurrentClockLocalTime(&t); sprintf(b, "%02d:%02d", t.hour, t.minute); rect(192, 49, 25, 9, K); text3(195, 51, b, A(6));
+    ScePspDateTime t; heure(&t); sprintf(b, "%02d:%02d", t.hour, t.minute); rect(192, 49, 25, 9, K); text3(195, 51, b, A(6));
     rect(128, 62, 91, 19, K); rect(129, 63, 89, 17, N(2)); rect(131, 65, 85, 9, L_BG); text8_fit(132, 66, 83, ntracks ? now.title : "PROBE 16V", L_HOT, T); for (int i = 0; i < 8; i++) rect(131 + i * 11, 76, 8, 3, i == 0 && !au_paused ? A(5) : N(4));
     rect(128, 84, 91, 8, K); for (int i = 0; i < 3; i++) { int x = 143 + i * 30; circle(x, 90, 6, N(3)); circle(x, 90, 4, N(1)); line(x, 90, x + i * 2 - 2, 86, 1, N(6)); }                                  // ventilation
     for (int i = 0; i <= 64; i++) { float a = 3.14159f + i * 3.14159f / 64; circle(66 + cosf(a) * 60, 104 + sinf(a) * 60, 3, K); }
@@ -228,7 +229,7 @@ static void scene_interieur(float dt) {
 }
 static void scr_ecran(float dt) {                               // ecran de veille : la Probe roule de nuit sous une grande horloge
     static const Sprite *fr[3] = {&spr_coten_0, &spr_coten_1, &spr_coten_2}; static const char *mo[12] = {"JANVIER", "FEVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOUT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DECEMBRE"};
-    static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}; static float av; av += dt * 60; if (av > 96000) av -= 96000; char b[64]; ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
+    static const unsigned char bay[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}; static float av; av += dt * 60; if (av > 96000) av -= 96000; char b[64]; ScePspDateTime d; heure(&d);
     rect(0, 0, SW, SH, K); for (int i = 0; i < 44; i++) { unsigned int q = (i + 1) * 2654435761u; q ^= q >> 13; px((q % 240 + (int)(av * .04f)) % 240, (q >> 9) % 74, (q >> 20) % 7 == 0 && T / 24 % 5 == i % 5 ? N(7) : i % 3 ? N(3) : N(5)); }
     for (int x = 0; x < SW; x++) { float p = x - av * .12f, r = x - av * .3f; int h = 30 + sinf(p * .021f) * 9 + sinf(p * .047f) * 4, k = 17 + sinf(r * .034f) * 6 + sinf(r * .083f) * 2; rect(x, 124 - h, 1, h - k, N(0)); rect(x, 124 - k, 1, k, N(1)); }   // collines
     for (int i = 0; i < 3; i++) { int x = (int)(i * 110 + av * 2.2f) % 330 - 20; rect(x, 102, 3, 18, N(5)); rect(x, 105, 3, 3, R(6)); }                  // balises du bas-cote
@@ -306,7 +307,7 @@ static void topbar(void) {
         if (i == scr) { rect(x, 1, w, 9, A(2)); hline(x, x + w - 1, 1, A(4)); }
         text3(x + 3, 3, tabs[i], i == scr ? N(7) : N(4)); x += w + 1;
     }
-    ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
+    ScePspDateTime d; heure(&d);
     sprintf(b, "%02d:%02d", d.hour, d.minute); text3(SW - 21, 3, b, Y(6));
     int bat = scePowerIsBatteryExist() ? scePowerGetBatteryLifePercent() : 0;
     if (bat < 0) bat = 0;
@@ -319,10 +320,12 @@ static void topbar(void) {
 }
 
 static int grand, gros_ici;                                     // gros affichage voulu ; dessine sur cette image
+static int prop_ici;                                            // une proposition est a l'ecran (X oui, O non)
 static void toast(void) {
     if (toast_t <= 0) return;
     int k = toast_t > 225 ? 240 - toast_t : toast_t < 15 ? toast_t : 15, y = SH - k * 24 / 15; if ((gros_ici && scr == S_K7) || (ui_apercu && scr == S_MAP)) y = k * 24 / 15 - 12; else if (gros_ici && scr == S_MAP) y = 78;      // jamais sur la manoeuvre ni sur l'apercu
     toast_t--; if (aide_ici) y -= 29;                            // au-dessus de l'aide des touches
+    if (prop_ici) y += y < 60 ? 25 : -25;                       // et d'une proposition
     panel(20, y, 200, 23, N(1)); rect(22, y + 2, 4, 19, A(5)); spr_tint(&spr_ic_cd, 30, y + 6, N(7), B(5), 0, 1);
     text8_fit(46, y + 4, 168, t1, N(7), 240 - toast_t);
     char b[44]; snprintf(b, sizeof b, "%s", t2); b[42] = 0; text3(46, y + 14, b, B(6));
@@ -390,7 +393,7 @@ static void gros_k7(int eqt) {                                  // titre, vitess
     rect(6, 65, 228, 4, N(2)); if (now.ms > 0) { int w = (long long)au_pos() * 228 / now.ms; rect(6, 65, w > 228 ? 228 : w, 4, A(5)); }
     if (guide_gros(74, 0)) return;
     if (gps.state == GPS_FIX) { sprintf(b, "%3d", (int)(car_kmh + .5f)); seg7(6, 78, 24, 50, 5, b, limit && car_kmh > limit + 3 ? R(6) : L_HOT, N(1)); text8(94, 120, "KM/H", N(5)); }
-    else { ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d); sprintf(b, "%02d:%02d", d.hour, d.minute); seg7(6, 78, 22, 50, 5, b, L_HOT, N(1)); }
+    else { ScePspDateTime d; heure(&d); sprintf(b, "%02d:%02d", d.hour, d.minute); seg7(6, 78, 22, 50, 5, b, L_HOT, N(1)); }
     mmss(b, au_pos()); text_big(SW - 6 - w8(b) * 2, 82, b, 2, Y(6)); spr_tint(au_paused ? &spr_ic_pause : &spr_ic_play, 212, 106, au_paused ? Y(6) : G(6), N(4), 0, 2);
     if (cfg.shuffle) text8(140, 108, "ALEA", A(6));
     if (cfg.repeat) text8(140, 120, cfg.repeat == 2 ? "REP 1" : "REP", A(6));
@@ -644,15 +647,17 @@ static void draw_zones(const View *v) {                        // contour de la 
     clip_reset();
 }
 static void dire(int a, int b, int bip);
+static int aire_pause(void);
 static void route_tick(float dt) {                             // zones de danger et rappel de pause
     static int n, vue = -1, quand = -99999, cpt, der; static float arret; int t;
     if (++n % 20 == 0) {
         zone_ici = 0; int k = -1; if (cfg.zones && car_ok && gps.state == GPS_FIX) for (int i = 0; i < map_nzones && k < 0; i++) if (dist_m(car_x, car_y, map_zones[i].x, map_zones[i].y) < map_zones[i].r + car_kmh) k = i;
         zone_ici = k >= 0; if (k >= 0 && k != vue && car_kmh > 10 && T - quand > 900) { vue = k; quand = T; dire(V_ZONE, -1, 2); } if (k < 0 && T - quand > 3600) vue = -1;
     }
+    static int hd; if (hd != cfg.hdelta) { if (der) der += (cfg.hdelta - hd) / 60; hd = cfg.hdelta; }                                      // l'heure corrigee n'est pas une pause
     if (++cpt % 60 == 0) { t = jr_now(); if (der && (t - der > 15 || t < der)) route_s = arret = 0; der = t; }                     // la console a dormi : la pause est faite
     if (gps.state == GPS_FIX && car_kmh > 5) { route_s += dt; arret = 0; } else if ((arret += dt) > 900) route_s = 0;
-    if (cfg.pause && route_s >= 7200 && car_kmh > 5) { route_s = 5400; dire(V_PAUSE, -1, 1); ui_toast("Fais une pause", "PLUS DE DEUX HEURES DE ROUTE"); }            // puis toutes les demi-heures
+    if (cfg.pause && route_s >= 7200 && car_kmh > 5) { route_s = 5400; dire(V_PAUSE, -1, 1); if (!aire_pause()) ui_toast("Fais une pause", "PLUS DE DEUX HEURES DE ROUTE"); }            // puis toutes les demi-heures
 }
 static void zone_badge(int x, int y) {
     if (!zone_ici) return; panel(x, y, 74, 12, T / 20 & 1 ? R(3) : R(2)); for (int i = 0; i < 4; i++) hline(x + 7 - i, x + 7 + i, y + 3 + i * 2, Y(6)), hline(x + 7 - i, x + 7 + i, y + 4 + i * 2 - (i == 3), Y(6)); rect(x + 7, y + 5, 1, 2, K); px(x + 7, y + 8, K); text3(x + 15, y + 4, "ZONE DE DANGER", N(7));
@@ -664,7 +669,7 @@ static const Sprite *mv_icon(int t) {
 int ui_apercu;                                                   // apercu du trajet a l'ecran : la demo attend
 static int attend_gps, apercu, apercu_vu, demo_gps = -1;         // attend_gps : 1 destination choisie sans position, 2 idem avec apercu ; demo_gps : source a remettre apres un trajet simule
 static void guide_end(void) {
-    rt_stop(); cfg.going = cfg.nstep = 0; attend_gps = apercu = ui_apercu = 0;
+    rt_stop(); rt_oublie(); cfg.going = cfg.nstep = 0; attend_gps = apercu = ui_apercu = 0;
     if (demo_gps >= 0) { cfg.gps = demo_gps; demo_gps = -1; gps_stop(); gps_start(); ui_toast("Fin du trajet simul\xe9", "LE GPS REPREND SA SOURCE HABITUELLE"); }
 }
 static void leg(void) {
@@ -674,7 +679,7 @@ static void leg(void) {
 }
 static Place pend; static int bonne_route;
 static void start_trip(const Place *p, int voir) {               // voir : apercu du trajet avant de partir
-    cfg.dest = *p; cfg.nstep = 0; bonne_route = 1; attend_gps = 0;
+    cfg.dest = *p; cfg.nstep = 0; bonne_route = 1; attend_gps = 0; rt_oublie();
     if (!car_ok && map_nnodes) { cfg.going = 1; attend_gps = voir ? 2 : 1; rt_stop(); ui_toast(p->name, "LE CALCUL PARTIRA AVEC LE SIGNAL GPS"); return; }
     apercu = ui_apercu = voir && map_nnodes; cfg.going = !apercu; leg();
 }
@@ -689,20 +694,26 @@ static void apercu_vue(void) {                                  // tout le traje
     while (cfg.zoom < 9 && ((x1 - x0) * k / zooms[cfg.zoom] > 210 || (y1 - y0) * k / zooms[cfg.zoom] > 60)) cfg.zoom++;
     panx = (x0 + x1) / 2; pany = (y0 + y1) / 2 + (int)(17 * zooms[cfg.zoom] / k); panning = 1; apercu_vu = 1;
 }
-static void apercu_panneau(int hit) {                           // distance, duree, arrivee, autoroute ; X part, O annule, < > autre trajet
-    static const char *rm[3] = {"RAPIDE", "COURT", "SANS AUTOROUTE"}; char b[64], c[24]; int y = SH - 47;
+static const char *const rm[4] = {"RAPIDE", "COURT", "SANS AUTOROUTE", "SANS PEAGE"};
+static void apercu_panneau(int hit) {                           // distance, duree, arrivee, autoroute et peage ; X part, O annule, < > autre trajet
+    char b[64], c[24]; int y = SH - 47;
     if (rt_state == RT_OK && !apercu_vu) apercu_vue();
-    if (hit & (B_LEFT | B_RIGHT)) { if (car_ok) { cfg.route = (cfg.route + (hit & B_RIGHT ? 1 : 2)) % 3; leg(); } else ui_toast("Position inconnue", "ATTENDS LE SIGNAL GPS"); }
+    if (hit & (B_LEFT | B_RIGHT)) { if (car_ok) { cfg.route = (cfg.route + (hit & B_RIGHT ? 1 : 3)) % 4; leg(); } else ui_toast("Position inconnue", "ATTENDS LE SIGNAL GPS"); }
     if (hit & B_X && rt_state == RT_OK) { partir(); return; }
     if (hit & B_O) { guide_end(); panning = 0; if (vue_zoom >= 0) cfg.zoom = vue_zoom; vue_zoom = -1; return; }
     panel(2, y, SW - 4, 45, N(1)); rect(4, y + 2, 3, 41, A(5));
     snprintf(b, sizeof b, "Vers %s", cfg.dest.name); text8_fit(11, y + 4, SW - 18, b, Y(6), T);
     if (rt_state == RT_OK) {
-        static RPoint *vu; static int vn; static float aut; if (vu != rt_pts || vn != rt_n) { vu = rt_pts; vn = rt_n; aut = 0; for (int i = 1; i < rt_n; i++) if (rt_pts[i].kmh >= 100) aut += rt_pts[i].d - rt_pts[i - 1].d; }
-        int mn = (int)(rt_secs / 60 + .5f); if (mn < 1) mn = 1; ScePspDateTime t; sceRtcGetCurrentClockLocalTime(&t); int a = t.hour * 60 + t.minute + mn;
+        static RPoint *vu; static int vn; static float aut, pea; if (vu != rt_pts || vn != rt_n) { vu = rt_pts; vn = rt_n; aut = pea = 0;
+            for (int i = 1; i < rt_n; i++) { float l = rt_pts[i].d - rt_pts[i - 1].d; if (rt_pts[i].cls == 11) aut += l; if (rt_pts[i].peage) pea += l; } }
+        int mn = (int)(rt_secs / 60 + .5f); if (mn < 1) mn = 1; ScePspDateTime t; heure(&t); int a = t.hour * 60 + t.minute + mn;
         fdist(c, rt_total); if (mn >= 60) sprintf(b, "%s   %d H %02d", c, mn / 60, mn % 60); else sprintf(b, "%s   %d MIN", c, mn); text8(11, y + 15, b, N(7));
         sprintf(c, "%02d:%02d", a / 60 % 24, a % 60); text8(SW - 9 - w8(c), y + 15, c, N(7)); text3(SW - 13 - w8(c) - w3("ARRIVEE"), y + 17, "ARRIVEE", N(5));
-        if (aut >= 1000) { fdist(c, aut); sprintf(b, "DONT %s D'AUTOROUTE", c); } else strcpy(b, "PAS D'AUTOROUTE"); text3(11, y + 28, b, B(6));
+        int vieille = cfg.route == 3 && !(map_feat & MF_PEAGE);      // carte faite avant les peages : on le dit
+        if (vieille) strcpy(b, "CARTE SANS PEAGES : A REFAIRE");
+        else { if (aut >= 1000) { fdist(c, aut); sprintf(b, "AUTOROUTE %s", c); } else strcpy(b, "PAS D'AUTOROUTE");
+            if (map_feat & MF_PEAGE) { if (pea >= 500) { fdist(c, pea); sprintf(b + strlen(b), "  PEAGE %s", c); } else strcat(b, "  SANS PEAGE"); } }
+        text3(11, y + 28, b, vieille ? Y(6) : B(6));
         text3(11, y + 37, "X : PARTIR    O : ANNULER", N(7));
     } else if (rt_state == RT_BUSY) { text8(11, y + 15, "Calcul", N(6)); for (int k = 0; k < 8; k++) rect(64 + k * 8, y + 16, 6, 6, (T / 6) % 8 == k ? A(6) : N(2)); text3(11, y + 37, "O : ANNULER", N(5)); }
     else { text8(11, y + 15, "Aucun itin\xe9raire", R(6)); text3(11, y + 37, "< > AUTRE TYPE DE TRAJET    O : RETOUR", N(6)); }
@@ -744,28 +755,101 @@ static void scr_search(int hit, int rep) {
     }
 }
 
-static int fuel[8], nfuel, poi; static float fueld[8];      // poi : C carburant, P parking, G garage
-static void find_fuel(void) {
-    nfuel = 0;
+static const char LIEUX[] = "CPGAH+T";                            // lettre de la recherche pour chaque sorte de lieu utile
+static const char *const lieu_nom[7] = {"Stations-service", "Parkings", "Garages", "Aires de repos", "H\xf4pitaux", "Pharmacies", "Toilettes"};
+static int fuel[8], nfuel, poi, fuelr[8]; static float fueld[8];   // poi : une lettre de LIEUX ; fuelr : sur le trajet, fueld est alors la distance par la route
+static int en_route(void) { return rt_state == RT_OK && cfg.going && !apercu; }
+static float sur_trajet(int x, int y, float marge) {             // metres par la route jusqu'a ce lieu s'il est a moins de marge du trajet devant, sinon -1
+    float mpu = world_mpu(y), best = marge / mpu, bd = -1; best *= best;
+    for (int i = rt_seg; i + 1 < rt_n; i++) {
+        float bx = rt_pts[i + 1].x - rt_pts[i].x, by = rt_pts[i + 1].y - rt_pts[i].y, px = x - rt_pts[i].x, py = y - rt_pts[i].y;
+        if ((px > 60000 && px - bx > 60000) || (px < -60000 && px - bx < -60000)) continue;     // ce bout de trajet passe loin (6 km environ)
+        float t = (px * bx + py * by) / (bx * bx + by * by + .01f), t0 = 0, l = rt_pts[i + 1].d - rt_pts[i].d;
+        if (i == rt_seg && l > 0) t0 = (rt_done - rt_pts[i].d) / l;   // le debut de ce bout est deja derriere la voiture
+        if (t < t0) continue; if (t > 1) t = 1;                       // avant le debut : un lieu deja depasse
+        float dx = px - bx * t, dy = py - by * t, d = dx * dx + dy * dy;
+        if (d < best) { best = d; bd = rt_pts[i].d + (rt_pts[i + 1].d - rt_pts[i].d) * t - rt_done + sqrtf(d) * mpu; }
+    }
+    return bd < -20 ? -1 : bd < 0 ? 0 : bd;
+}
+static void find_fuel(void) {                                    // les 8 plus proches ; en route, ceux du trajet d'abord
+    nfuel = 0; int route = en_route();
     for (int i = 0; i < map_nsearch; i++) {
         if (map_names[map_search[i].name] != poi) continue;
-        float d = dist_m(car_x, car_y, map_search[i].x, map_search[i].y); int k;
-        if (nfuel < 8) k = nfuel++; else if (fueld[7] > d) k = 7; else continue;
-        while (k > 0 && fueld[k - 1] > d) { fueld[k] = fueld[k - 1]; fuel[k] = fuel[k - 1]; k--; }
-        fueld[k] = d; fuel[k] = i;
+        float d = dist_m(car_x, car_y, map_search[i].x, map_search[i].y), r = route && d < 150000 ? sur_trajet(map_search[i].x, map_search[i].y, 350) : -1, cle = r >= 0 ? r : d + 1e7f; int k;
+        if (nfuel < 8) k = nfuel++; else if (fueld[7] + (fuelr[7] ? 0 : 1e7f) > cle) k = 7; else continue;
+        while (k > 0 && fueld[k - 1] + (fuelr[k - 1] ? 0 : 1e7f) > cle) { fueld[k] = fueld[k - 1]; fuel[k] = fuel[k - 1]; fuelr[k] = fuelr[k - 1]; k--; }
+        fueld[k] = r >= 0 ? r : d; fuelr[k] = r >= 0; fuel[k] = i;
     }
 }
+static int lieu_proche(char l, int x, int y, float max, float min) {   // entree de recherche la plus proche de (x, y), entre min et max metres ; -1 sinon
+    int r = -1; float best = max;
+    for (int i = 0; i < map_nsearch; i++) if (map_names[map_search[i].name] == l) { float d = dist_m(x, y, map_search[i].x, map_search[i].y); if (d < best && d > min) { best = d; r = i; } }
+    return r;
+}
 
+// ---------- propositions : X oui, O non ----------
+// sur l'ecran carte seulement : ailleurs X et O gardent leur role, un message dit ou repondre
+static int prop_t, prop_quoi, prop_fin; static Place prop_p; static char prop_a[48], prop_b[48];
+static void proposer(int quoi, const Place *p, const char *a, const char *b) {
+    prop_quoi = quoi; prop_p = *p; snprintf(prop_a, sizeof prop_a, "%s", a); snprintf(prop_b, sizeof prop_b, "%s", b); prop_t = 900; prop_fin = T + 3600; au_beep(1);
+    if (scr != S_MAP) ui_toast(a, quoi == 1 ? "PARKING : REPONDS SUR LA CARTE" : "PAUSE : REPONDS SUR LA CARTE");
+}
+static void prop_oui(void) {
+    prop_t = 0;
+    if (prop_quoi == 2 && en_route()) {                          // aire : premiere etape, le trajet continue apres
+        if (cfg.nstep == 4) { ui_toast("4 \xe9tapes maximum", "RETIRE-EN UNE DANS LE MENU"); return; }
+        for (int i = cfg.nstep; i > 0; i--) cfg.step[i] = cfg.step[i - 1];
+        cfg.step[0] = prop_p; cfg.nstep++; ui_toast("\xc9tape ajout\xe9" "e", prop_p.name); leg(); return;
+    }
+    start_trip(&prop_p, 0); ui_toast("C'est parti", prop_p.name);
+}
+static int prop_libre(void) { return scr == S_MAP && !apercu && !menu && !search_on && !trace; }
+static int prop_y(void) { return gros_ici ? 78 : aide_ici ? SH - 53 : SH - 24; }   // sous la grosse manoeuvre, ou en bas
+static void prop_dessin(void) {
+    prop_ici = 0; if (prop_t > 0 && T > prop_fin) prop_t = 0;  // une minute sans passer par la carte : trop tard
+    if (prop_t <= 0 || !prop_libre()) return;
+    prop_t--; prop_ici = 1; int y = prop_y(); char b[48];
+    panel(20, y, 200, 23, N(1)); rect(22, y + 2, 4, 19, G(5)); spr_tint(prop_quoi == 1 ? &spr_ic_park : &spr_ic_aire, 30, y + 6, prop_quoi == 1 ? M_WAVE : G(6), N(1), 0, 1);
+    text8_fit(46, y + 4, 168, prop_a, N(7), 900 - prop_t);
+    snprintf(b, sizeof b, "%s", prop_b); text3(46, y + 14, b, B(6)); text3(216 - w3("X OUI  O NON"), y + 14, "X OUI  O NON", T / 20 & 1 ? Y(7) : Y(5));
+}
+static void prop_tick(void) {                                    // parking pres de l'arrivee : une fois par destination
+    static int vx = 1 << 30, vy, n; char b[48], c[16];
+    if (++n % 30 || !en_route() || cfg.nstep || rt_total - rt_done > 1000 || prop_t > 0) return;
+    if (vx == cfg.dest.x && vy == cfg.dest.y) return; vx = cfg.dest.x; vy = cfg.dest.y;
+    if (!strncasecmp(cfg.dest.name, "parking", 7)) return;     // on y va deja
+    if (lieu_proche('P', cfg.dest.x, cfg.dest.y, 25, -1) >= 0) return;          // c'est deja un parking
+    int k = lieu_proche('P', cfg.dest.x, cfg.dest.y, 600, 25); if (k < 0) return;
+    Place p = {map_search[k].x, map_search[k].y, ""}; snprintf(p.name, sizeof p.name, "%s", map_names + map_search[k].name + 1);
+    fdist(c, dist_m(cfg.dest.x, cfg.dest.y, p.x, p.y)); snprintf(b, sizeof b, "A %s DE L'ARRIVEE", c);
+    proposer(1, &p, p.name, b);
+}
+
+static int aire_pause(void) {                                   // deux heures de route : la prochaine aire, a prendre d'un X
+    int k = -1; float best = 1e30f, hx = sinf(car_hdg / 57.29578f), hy = -cosf(car_hdg / 57.29578f); char b[48], c[16];
+    if (!car_ok || !map_nsearch) return 0;
+    for (int i = 0; i < map_nsearch; i++) if (map_names[map_search[i].name] == 'A') {
+        float d = dist_m(car_x, car_y, map_search[i].x, map_search[i].y), r;
+        if (en_route()) { if (d > 60000 || (r = sur_trajet(map_search[i].x, map_search[i].y, 400)) < 300) continue; d = r; }       // sur le trajet, pas celle qu'on depasse
+        else { float dx = map_search[i].x - car_x, dy = map_search[i].y - car_y; if (d > 20000 || d < 300 || dx * hx + dy * hy <= 0) continue; }   // devant la voiture
+        if (d < best) { best = d; k = i; }
+    }
+    if (k < 0) return 0;
+    Place p = {map_search[k].x, map_search[k].y, ""}; snprintf(p.name, sizeof p.name, "%s", map_names + map_search[k].name + 1);
+    fdist(c, best); snprintf(b, sizeof b, "PAUSE CONSEILLEE  A %s", c); proposer(2, &p, p.name, b); return 1;
+}
 static void scrollbar_at(int x, int y, int h, int n, int rows, int top) { rect(x, y, 3, h, N(0)); int s = h * rows / n; rect(x, y + (h - s) * top / (n - rows), 3, s, B(5)); }
 static void popup_list(const char *title, int n, int rep) {
     move(&mcur, &mtop, n, 7, rep); panel(30, 22, 180, 100, N(1)); rect(32, 24, 176, 12, A(3)); text8s(36, 26, title, N(7), K);
 }
-static void popup_row(int i, const char *a, const char *b) {
+static void popup_row_c(int i, const char *a, const char *b, int c) {
     i -= mtop; if (i < 0 || i > 6) return;
     int y = 37 + i * 12, on = i + mtop == mcur;
     if (on) rect(32, y, menu == 1 ? 171 : 176, 11, B(3));
-    text8_fit(36, y + 2, b[0] ? 165 - w3(b) : 164, a, on ? N(7) : N(5), on ? T : 0); text3((menu == 1 ? 201 : 205) - w3(b), y + 3, b, Y(6));
+    text8_fit(36, y + 2, b[0] ? 165 - w3(b) : 164, a, on ? N(7) : N(5), on ? T : 0); text3((menu == 1 ? 201 : 205) - w3(b), y + 3, b, c);
 }
+static void popup_row(int i, const char *a, const char *b) { popup_row_c(i, a, b, Y(6)); }
 static void save_fav(void) {
     int l, i = cfg.nfav, x = panning ? panx : car_x, y = panning ? pany : car_y; char b[48];
     if (!car_ok && !panning) { ui_toast("Position inconnue", "ATTENDS LE SIGNAL GPS"); return; }
@@ -810,25 +894,47 @@ static void lieux_lis(void) {
     for (int i = 0; i < nlieux; i++) lieud[i] = car_ok ? dist_m(car_x, car_y, lieux[i].x, lieux[i].y) : 0;
     if (car_ok) for (int i = 1; i < nlieux; i++) { Place t = lieux[i]; float dd = lieud[i]; int j = i; while (j > 0 && lieud[j - 1] > dd) { lieux[j] = lieux[j - 1]; lieud[j] = lieud[j - 1]; j--; } lieux[j] = t; lieud[j] = dd; }   // les plus proches d'abord
 }
+static float det_avant; static int det_att;                     // detour : duree restante d'avant ; nouveau calcul attendu
+static void detour(void) {
+    menu = 0;
+    if (!en_route()) { ui_toast("Pas de trajet en cours", "CHOISIS D'ABORD UNE DESTINATION"); return; }
+    det_avant = rt_secs * (1 - rt_done / (rt_total + 1));
+    if (!rt_detour(3000)) { ui_toast("Pas d'autre chemin", "PLUS DE CARREFOUR AVANT L'ARRIVEE"); return; }
+    det_att = 1; ui_toast("D\xe9tour", "LES 3 PROCHAINS KM SONT EVITES");
+}
+static void detour_tick(void) {
+    if (!det_att || rt_state == RT_BUSY) return; det_att = 0; char b[40];
+    if (rt_state != RT_OK) return;
+    if (rt_pris) { ui_toast("Pas d'autre chemin", "CETTE ROUTE RESTE LA MEILLEURE"); return; }
+    int mn = (int)((rt_secs - det_avant) / 60 + (rt_secs > det_avant ? .5f : -.5f)); dire(V_RECALCUL, -1, 1);
+    if (mn > 0) sprintf(b, "%d MIN DE PLUS", mn); else if (mn < 0) sprintf(b, "%d MIN DE MOINS", -mn); else strcpy(b, "MEME DUREE");
+    ui_toast("Nouveau chemin", b);
+}
 static void scr_menu(int hit, int rep) {
     char b[48];
     if (menu == 1) {
-        static const char *it[13] = {"Chercher une adresse", "Derniers trajets", "Mes favoris", "Stations-service", "Parkings", "Garages", "\xc9tapes du trajet", "Enregistrer ce lieu", "Trajet", "Arr\xeater le guidage", "Vue 2D / Mode 7", "Lieux import\xe9s", "Voir tout le trajet"}, *rm[3] = {"RAPIDE", "COURT", "SANS AUTOROUTE"};
-        popup_list("MENU GPS", 13, rep); scrollbar_at(204, 37, 83, 13, 7, mtop);
-        for (int i = 0; i < 13; i++) popup_row(i, it[i], i == 8 ? rm[cfg.route] : "");
+        static const char *it[12] = {"Chercher une adresse", "Derniers trajets", "Mes favoris", "Lieux utiles", "D\xe9tour", "\xc9tapes du trajet", "Enregistrer ce lieu", "Trajet", "Arr\xeater le guidage", "Vue 2D / Mode 7", "Lieux import\xe9s", "Voir tout le trajet"};
+        popup_list("MENU GPS", 12, rep); scrollbar_at(204, 37, 83, 12, 7, mtop);
+        for (int i = 0; i < 12; i++) popup_row(i, it[i], i == 7 ? rm[cfg.route] : i == 4 ? en_route() ? "EVITER 3 KM" : "" : "");
         if (hit & B_X) switch (mcur) {
             case 0: menu = 0; if (map_ok) search_on = 1; else ui_toast("Aucune carte", "VOIR LE GUIDE : TOOLS/MAKE_MAP.PY"); break;
             case 1: menu = 4; mcur = mtop = 0; break;
             case 2: menu = 3; mcur = mtop = 0; break;
-            case 3: case 4: case 5: if (car_ok) { poi = "CPG"[mcur - 3]; find_fuel(); menu = 2; mcur = mtop = 0; } else ui_toast("Position inconnue", "ATTENDS LE SIGNAL GPS"); break;
-            case 6: menu = 6; mcur = mtop = 0; break;
-            case 7: save_fav(); break;
-            case 8: cfg.route = (cfg.route + 1) % 3; if ((cfg.going || apercu) && rt_state != RT_NONE) leg(); break;      // recalcule tout de suite
-            case 9: guide_end(); menu = 0; break;
-            case 10: cfg.mode7 ^= 1; menu = 0; break;
-            case 11: lieux_lis(); menu = 7; mcur = mtop = 0; break;
-            case 12: menu = 0; vue_trajet(); break;
+            case 3: menu = 8; mcur = mtop = 0; break;
+            case 4: detour(); break;
+            case 5: menu = 6; mcur = mtop = 0; break;
+            case 6: save_fav(); break;
+            case 7: cfg.route = (cfg.route + 1) % 4; if ((cfg.going || apercu) && rt_state != RT_NONE) leg(); break;      // recalcule tout de suite
+            case 8: guide_end(); menu = 0; break;
+            case 9: cfg.mode7 ^= 1; menu = 0; break;
+            case 10: lieux_lis(); menu = 7; mcur = mtop = 0; break;
+            case 11: menu = 0; vue_trajet(); break;
         } else if (hit & (B_O | B_TRI)) menu = 0;
+    } else if (menu == 8) {
+        popup_list("LIEUX UTILES", 7, rep);
+        for (int i = 0; i < 7; i++) popup_row(i, lieu_nom[i], "");
+        if (hit & B_X) { if (car_ok) { poi = LIEUX[mcur]; find_fuel(); menu = 2; mcur = mtop = 0; } else ui_toast("Position inconnue", "ATTENDS LE SIGNAL GPS"); }
+        else if (hit & B_O) { menu = 1; mcur = 3; mtop = 0; }
     } else if (menu == 5) {
         popup_list("DEJA EN ROUTE", 2, rep); popup_row(0, "Ajouter une \xe9tape", ""); popup_row(1, "Remplacer le trajet", "");
         text3(36, 70, "PASSER PAR, OU ALLER A :", N(4)); text8_fit(36, 78, 168, pend.name, Y(6), T);
@@ -842,11 +948,14 @@ static void scr_menu(int hit, int rep) {
         if (hit & B_SQ && mcur < cfg.nstep) { for (int i = mcur; i < cfg.nstep - 1; i++) cfg.step[i] = cfg.step[i + 1]; cfg.nstep--; if (!mcur) leg(); }
         else if (hit & B_O) { menu = 1; mcur = mtop = 0; }
     } else if (menu == 2) {
-        popup_list(poi == 'C' ? "STATIONS-SERVICE" : poi == 'P' ? "PARKINGS" : "GARAGES", nfuel, rep);
-        if (!nfuel) text8(36, 60, "Rien sur cette carte", N(5));
-        for (int i = 0; i < nfuel; i++) { fdist(b, fueld[i]); popup_row(i, map_names + map_search[fuel[i]].name + 1, b); }
+        int k = strchr(LIEUX, poi) ? strchr(LIEUX, poi) - LIEUX : 0; char t[24]; snprintf(t, sizeof t, "%s", lieu_nom[k]); for (char *q = t; *q; q++) *q = toupper((unsigned char)*q);
+        if (k == 4) strcpy(t, "HOPITAUX");
+        popup_list(t, nfuel, rep);
+        if (!nfuel) { text8(36, 60, "Rien sur cette carte", N(5)); if (k >= 3 && !(map_feat & MF_LIEUX)) { text3(36, 74, "CARTE FAITE AVANT CES LIEUX :", N(4)); text3(36, 82, "REFAIS-LA AVEC TOOLS/MAKE_MAP.PY", Y(6)); } }
+        for (int i = 0; i < nfuel; i++) { fdist(b, fueld[i]); popup_row_c(i, map_names + map_search[fuel[i]].name + 1, b, fuelr[i] ? G(6) : Y(6)); }
+        if (nfuel && nfuel < 7 && fuelr[0]) text3(36, 114, "EN VERT : SUR LE TRAJET, PAR LA ROUTE", N(4));
         if (hit & B_X && nfuel) { Search *s = &map_search[fuel[mcur]]; go_to(s->x, s->y, map_names + s->name + 1); }
-        else if (hit & B_O) { menu = 1; mcur = mtop = 0; }
+        else if (hit & B_O) { menu = 8; mcur = k; mtop = k > 6 ? k - 6 : 0; }
     } else if (menu == 7) {
         popup_list("LIEUX IMPORTES", nlieux, rep);
         if (!nlieux) { text8(36, 52, "Aucun lieu", N(5)); text3(36, 66, "SUR PC : EXPORTE TES LIEUX EN GPX", N(4)); text3(36, 74, "PUIS COPIE LE FICHIER DANS", N(4)); text3(36, 82, "PSP/GAME/PROBE/LIEUX/", Y(6)); }
@@ -881,6 +990,18 @@ static const char *gps_text(char *b) {
     return "GPS OK";
 }
 
+static void draw_evite(const View *v) {                          // detour : les routes evitees en tirets jaunes et noirs, comme des travaux
+    if (!rt_nev || v->mpp <= 0) return; clip_set(0, 11, SW, SH - 12);
+    float u = world_mpu(v->cy), r = 600 * v->mpp / u, pas = 6 * v->mpp / u;          // rayon de l'ecran (mode 7 compris) et longueur d'un tiret, en unites de carte
+    for (int i = 0; i < rt_nev; i++) {
+        unsigned int a = rt_ev[i][0], b = rt_ev[i][1]; if (a >= (unsigned)map_nnodes || b >= (unsigned)map_nnodes) continue;
+        const Node *p = &map_nodes[a], *q = &map_nodes[b]; float dx = q->x - p->x, dy = q->y - p->y, l = sqrtf(dx * dx + dy * dy), cx = v->cx - p->x, cy = v->cy - p->y;
+        if (l < 1) continue; float t = (cx * dx + cy * dy) / l, h2 = cx * cx + cy * cy - t * t; if (h2 >= r * r) continue;   // ce troncon ne passe pas a l'ecran
+        float w = sqrtf(r * r - h2), t0 = t - w > 0 ? t - w : 0, t1 = t + w < l ? t + w : l;       // seulement la partie visible : les tirets gardent leur taille sur les longs troncons
+        for (int k = (int)(t0 / pas); k * pas < t1; k++) { float s0 = k * pas / l, s1 = (k + 1) * pas < l ? (k + 1) * pas / l : 1; map_line(v, p->x + (int)(dx * s0), p->y + (int)(dy * s0), p->x + (int)(dx * s1), p->y + (int)(dy * s1), 6, 3, k & 1 ? K : Y(6)); }
+    }
+    clip_reset();
+}
 static void draw_route(const View *v) {
     clip_set(0, 11, SW, SH - 12);
     for (int pass = 0; pass < 2; pass++) for (int i = rt_seg; i < rt_n - 1; i++) {
@@ -914,7 +1035,22 @@ static const char *mv_text(const Maneuver *m) {
 }
 static const char *mv_sens(const Maneuver *m, char *b) {        // ce qu'il faut faire, en toutes lettres
     if (m->type == MV_ROUND) { sprintf(b, "ROND-POINT SORTIE %d", m->exit); return b; }
+    if (m->type == MV_ARRIVE && m->exit) return m->left ? "ARRIVEE A GAUCHE" : "ARRIVEE A DROITE";
+    if (m->type == MV_SLIGHT && !strncmp(m->name, "Sortie ", 7)) return m->left ? "SORTIE A GAUCHE" : "PRENDS LA SORTIE";
     return m->type == MV_ARRIVE ? "ARRIVEE" : m->type == MV_UTURN ? "DEMI-TOUR" : m->type == MV_STRAIGHT ? "TOUT DROIT" : m->type == MV_SLIGHT ? m->left ? "LEGEREMENT A GAUCHE" : "LEGEREMENT A DROITE" : m->type == MV_SHARP ? m->left ? "FRANCHEMENT A GAUCHE" : "FRANCHEMENT A DROITE" : m->left ? "A GAUCHE" : "A DROITE";
+}
+static int panneau(const Maneuver *m, int x, int y, int w, int gros) {   // bretelle : numero de sortie et directions, comme sur les panneaux ; 0 si ce n'est pas une bretelle
+    const char *n = m->name, *d; char num[8] = "";
+    if (m->type == MV_ARRIVE) return 0;
+    if (!strncmp(n, "Sortie ", 7)) { n += 7; int k = 0; while (*n && *n != ' ' && k < 7) num[k++] = *n++; num[k] = 0; d = strstr(n, " - "); d = d ? d + 3 : ""; }
+    else if (!strncmp(n, "Dir. ", 5)) d = n + 5;
+    else return 0;
+    int h = gros ? 20 : 12, fond = m->cls == 11 ? M_WATER : G(2), tx = x + 3;          // bleu fixe (pas celui du theme) : autoroute ; vert : grande route
+    rect(x, y, w, h, fond); frame(x, y, w, h, N(7));
+    if (num[0]) { int l = w8(num) + 4; rect(x + 2, y + 2, l, h - 4, N(7)); text8(x + 4, y + (h - 8) / 2, num, K); tx = x + l + 5; }
+    if (d[0]) { if (gros && w8(d) * 2 <= x + w - 3 - tx) text_big(tx, y + 2, d, 2, N(7)); else text8_fit(tx, y + (h - 8) / 2, x + w - 3 - tx, d, N(7), T); }
+    else if (!num[0]) text8(tx, y + (h - 8) / 2, "Bretelle", N(7));
+    return 1;
 }
 static float ecart(int i) { return i + 1 < rt_nmv ? rt_pts[rt_mv[i + 1].pt].d - rt_pts[rt_mv[i].pt].d : 1e9f; }       // metres entre deux manoeuvres
 static void dire(int a, int b, int bip) { if (!au_say(a, b)) au_beep(bip); }
@@ -965,7 +1101,9 @@ static void guide_mini(int x0, int y, int w) {                                //
     int i = rt_next(&dist); if (i < 0 || dist > (car_kmh > 75 ? 900 : 400)) return;
     const Maneuver *m = &rt_mv[i]; panel(x0, y, w, 18, N(1)); rect(x0 + 2, y + 2, 15, 14, dist < 120 && T / 10 & 1 ? A(5) : A(3));
     spr_tint(mv_icon(m->type), x0 + 4, y + 3, N(7), N(4), m->left, 1);
-    fdist(b, dist); text8(x0 + 21, y + 5, b, Y(6)); int x = x0 + 25 + w8(b), n = (x0 + w - 2 - x) / 4 + 1; snprintf(b, n < 1 ? 1 : n > 39 ? 39 : n, "%s", mv_text(m)); text3(x, y + 7, b, N(7));
+    fdist(b, dist); text8(x0 + 21, y + 5, b, Y(6)); int x = x0 + 25 + w8(b), n = (x0 + w - 2 - x) / 4 + 1; snprintf(b, n < 1 ? 1 : n > 39 ? 39 : n, "%s", mv_text(m));
+    if (m->type != MV_ARRIVE && (!strncmp(m->name, "Sortie ", 7) || !strncmp(m->name, "Dir. ", 5))) rect(x - 2, y + 5, w3(b) + 3, 9, m->cls == 11 ? M_WATER : G(2));    // couleur du panneau
+    text3(x, y + 7, b, N(7));
 }
 
 static void limit_gros(int cx, int cy, int r, int big, int al) {
@@ -978,7 +1116,7 @@ static int guide_gros(int y, int loin) {                        // manoeuvre en 
     const Maneuver *m = &rt_mv[i]; panel(2, y, SW - 4, 60, N(1)); rect(5, y + 3, 54, 54, dist < 120 && T / 10 & 1 ? A(5) : A(3)); spr_tint(mv_icon(m->type), 10, y + 8, N(7), N(4), m->left, 4);
     if (m->type == MV_ROUND) { sprintf(b, "%d", m->exit); text8(28, y + 26, b, Y(7)); }
     fdist(b, dist); text_big(66, y + 5, b, 3, Y(6)); const char *rue = m->type == MV_ARRIVE ? cfg.nstep ? cfg.step[0].name : cfg.dest.name : m->name; if (!rue[0]) rue = "Rue sans nom";
-    if (w8(rue) <= 84) text_big(66, y + 32, rue, 2, N(7)); else text8_fit(66, y + 35, 168, rue, N(7), T);
+    if (panneau(m, 65, y + 30, 171, 1)) ; else if (w8(rue) <= 84) text_big(66, y + 32, rue, 2, N(7)); else text8_fit(66, y + 35, 168, rue, N(7), T);
     if (i + 1 < rt_nmv && ecart(i) < 1500) { fdist(d, ecart(i)); snprintf(b, 42, "PUIS %s  %s", mv_sens(m + 1, s), d); text3(66, y + 51, b, ecart(i) < 130 ? Y(6) : N(6)); } else text3(66, y + 51, mv_sens(m, s), N(6));
     return 1;
 }
@@ -990,7 +1128,7 @@ static void guidance(int hit) {
         spr_tint(mv_icon(m->type), 8, 18, N(7), N(4), m->left, 2);
         if (m->type == MV_ROUND) { sprintf(b, "%d", m->exit); text3(21, 24, b, Y(7)); }
         fdist(b, dist); text8s(38, 17, b, Y(6), K); int x = 44 + w8(b); text3(x, 19, mv_sens(m, b), B(6));
-        const char *rue = m->type == MV_ARRIVE ? cfg.nstep ? cfg.step[0].name : cfg.dest.name : m->name; text8_fit(38, 28, 146, rue[0] ? rue : "Rue sans nom", rue[0] ? N(7) : N(4), T);
+        const char *rue = m->type == MV_ARRIVE ? cfg.nstep ? cfg.step[0].name : cfg.dest.name : m->name; if (!panneau(m, 37, 27, 148, 0)) text8_fit(38, 28, 146, rue[0] ? rue : "Rue sans nom", rue[0] ? N(7) : N(4), T);
         rect(38, 40, 146, 2, N(0)); if (dist < 500) rect(38, 40, 146 - dist * 146 / 500, 2, G(5));
         if (i + 1 < rt_nmv && ecart(i) < 1500) {               // la manoeuvre d'apres
             const Maneuver *q = m + 1; char d[16], l[90], s[32]; fdist(d, ecart(i)); snprintf(l, 46, "PUIS %s  %s%s%s", mv_sens(q, s), d, q->type != MV_ARRIVE && q->name[0] ? "  " : "", q->type != MV_ARRIVE ? q->name : "");
@@ -1033,7 +1171,7 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
     View v = {follow ? car_x : panning ? panx : map_cx, follow ? car_y : panning ? pany : map_cy, follow && cfg.zoom < 6 ? car_hdg : 0,
               mz * (tilt ? .6f : 1), tilt, 0, 11, SW, bas, 120, follow ? (tilt ? g ? 94 : 104 : 88) : 67};
     map_draw(&v, T);
-    draw_zones(&v); if (rt_state == RT_OK) draw_route(&v);
+    draw_zones(&v); if (rt_state == RT_OK) { draw_evite(&v); draw_route(&v); }
     draw_trace(&v);
     if ((rt_state == RT_OK || rt_state == RT_BUSY) && map_point(&v, rt_dx, rt_dy, &sx, &sy)) spr_tint(&spr_ic_flag, sx - 1, sy - 10, N(7), R(5), 0, 1);
     if (car_ok && map_point(&v, car_x, car_y, &sx, &sy)) { if (tilt) draw_probe(sx, sy, dt); else draw_car(sx, sy, car_hdg - v.hdg, 0); }
@@ -1046,7 +1184,7 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
         rect(0, bas, SW, 27, N(0)); hline(0, SW - 1, bas, K); hline(0, SW - 1, bas + 1, N(2)); int x = 58;
         if (gps.state == GPS_FIX) { sprintf(b, "%3d", (int)(car_kmh + .5f)); seg7(3, bas + 4, 14, 21, 3, b, al ? R(6) : L_HOT, N(1)); if (limit) { limit_gros(70, bas + 14, 11, 0, al); x = 86; } text8_fit(x, bas + 5, SW - 4 - x, street[0] ? street : "Hors route", N(7), T); }
         else text3(4, bas + 11, gps_text(b), Y(6));
-        if (rt_state == RT_OK) { fdist(b, rt_total - rt_done); ScePspDateTime t; sceRtcGetCurrentClockLocalTime(&t); int m = t.hour * 60 + t.minute + (int)(rt_secs * (1 - rt_done / (rt_total + 1)) / 60) + 1; sprintf(b + strlen(b), "  %02d:%02d", m / 60 % 24, m % 60); text8(SW - 4 - w8(b), bas + 16, b, B(6)); }
+        if (rt_state == RT_OK) { fdist(b, rt_total - rt_done); ScePspDateTime t; heure(&t); int m = t.hour * 60 + t.minute + (int)(rt_secs * (1 - rt_done / (rt_total + 1)) / 60) + 1; sprintf(b + strlen(b), "  %02d:%02d", m / 60 % 24, m % 60); text8(SW - 4 - w8(b), bas + 16, b, B(6)); }
         if (!guide_gros(13, 1)) guidance(h2);
         zone_badge(3, rt_state == RT_OK ? 75 : rt_state == RT_NONE ? 14 : 34); goto menus;
     }
@@ -1057,7 +1195,7 @@ static void scr_map(int hit, int rep, int lx, int ly, float dt) {
         if (w8(s) <= w) text8(4, SH - 9, s, N(7)); else { char c[46]; snprintf(c, w / 4 + 1, "%s", s); text3(4, SH - 7, c, N(7)); }
     }
     if (rt_state == RT_OK) {
-        char d[16]; fdist(d, rt_total - rt_done); ScePspDateTime t; sceRtcGetCurrentClockLocalTime(&t);
+        char d[16]; fdist(d, rt_total - rt_done); ScePspDateTime t; heure(&t);
         int m = t.hour * 60 + t.minute + (int)(rt_secs * (1 - rt_done / (rt_total + 1)) / 60) + 1;
         if (cfg.nstep) sprintf(b, "ETAPE %s  %02d:%02d", d, m / 60 % 24, m % 60); else sprintf(b, "%s  ARR %02d:%02d", d, m / 60 % 24, m % 60); text3(SW - 3 - w3(b), SH - 7, b, B(6));
     } else {
@@ -1260,7 +1398,7 @@ static int scr_prenom(int hit, int rep) {                       // 0 : termine
     text3(94, 56, "> : VALIDER", Y(6)); text3(94, 64, "CARRE : EFFACER", N(5)); text3(94, 72, "O : ANNULER", N(5)); return 1;
 }
 static void accueil(void) {
-    ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d); char a[48], p[24]; int h = d.hour;
+    ScePspDateTime d; heure(&d); char a[48], p[24]; int h = d.hour;
     snprintf(p, sizeof p, "%s", cfg.prenom); for (int i = 1; p[i]; i++) if (p[i] >= 'A' && p[i] <= 'Z' && p[i - 1] != ' ' && p[i - 1] != '-') p[i] += 32;   // PIERRICK : Pierrick
     snprintf(a, sizeof a, "%s%s%s", h >= 5 && h < 18 ? "Bonjour" : h >= 18 && h < 23 ? "Bonsoir" : "Bonne nuit", p[0] ? " " : "", p);
     ui_toast(a, h >= 23 || h < 5 ? "PRUDENCE SUR LA ROUTE" : "BONNE ROUTE EN PROBE");
@@ -1385,7 +1523,7 @@ static void scr_set(int hit, int rep, float dt_) {
 }
 
 static void scr_veille(void) {                                  // conduite de nuit : presque rien d'allume
-    char b[16]; ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
+    char b[16]; ScePspDateTime d; heure(&d);
     rect(0, 0, SW, SH, K); sprintf(b, "%02d:%02d", d.hour, d.minute); seg7(75, 46, 18, 34, 3, b, L_DIM, 0);
     if (car_kmh >= 3) { sprintf(b, "%d KM/H", (int)(car_kmh + .5f)); text8((SW - w8(b)) / 2, 92, b, limit && car_kmh > limit + 3 ? R(5) : L_DIM); }
     guide_mini(38, 14, 164);
@@ -1497,7 +1635,7 @@ static int demo_tick(int hit) {                                 // 1 : la demo d
         if (t == 0) { au_beep(2); sprintf(b, "Limite \xe0 %d", 50); ui_toast(b, "ALERTE VITESSE (BIP)"); }
         if (t == 200) { zone_ici = 1; dire(V_ZONE, -1, 1); ui_toast("Zone de danger", "ALERTE A L'ENTREE D'UNE ZONE"); }
         if (t == 420) { zone_ici = 0; dire(V_PAUSE, -1, 1); ui_toast("Pause conseill\xe9" "e", "APRES DEUX HEURES DE CONDUITE"); }
-        if (t == 640) { dire(V_PLEIN, -1, 1); ui_toast("Pense au plein", "CARTE > TRIANGLE > STATIONS-SERVICE"); }
+        if (t == 640) { dire(V_PLEIN, -1, 1); ui_toast("Pense au plein", "CARTE > TRIANGLE > LIEUX UTILES"); }
         if (t == 660 + 240) demo_fin(1);
         return 0;
     }
@@ -1520,8 +1658,29 @@ static int demo_tick(int hit) {                                 // 1 : la demo d
     return 0;
 }
 int ui_etat(int *r) { if (r) *r = rapide * 1000 + rub_tab * 10 + (demo > 0); return scr; }       // pour le banc d'essai
-int ui_drapeaux(void) { return (apercu != 0) | (aide_t > 0) << 1 | (attend_gps != 0) << 2 | (vrap != 0) << 3 | (bat_bas != 0) << 4; }
+int ui_drapeaux(void) { return (apercu != 0) | (aide_t > 0) << 1 | (attend_gps != 0) << 2 | (vrap != 0) << 3 | (bat_bas != 0) << 4 | (prop_t > 0) << 5 | (prop_t > 0 ? prop_quoi : 0) << 6 | menu << 8; }
+int ui_liste(int *sur) { if (sur) *sur = nfuel && fuelr[0]; return menu == 2 ? nfuel : -1; }   // liste de lieux utiles a l'ecran (banc d'essai)
 int ui_sauver(void) { int r = sauver; sauver = 0; return r; }   // batterie presque vide : tout ecrire maintenant
+static int secours;                                             // demarrage de secours : un message a la place de l'accueil
+void ui_secours(const char *morceau) {
+    const char *n = strrchr(morceau, '/'); n = n ? n + 1 : morceau; secours = 1;
+    rapport("Demarrage de secours : la PSP s'est arretee au lancement d'avant%s%.60s", n[0] ? ", morceau " : "", n);
+}
+static void horloges(void) {                                    // heure donnee par le GPS ; place sur la carte memoire
+    static int vu, plein, n, dire;                              // dire : messages en attente (1 carte pleine, 2 heure corrigee), jamais par-dessus un autre
+    if (cfg.gps == 1 && gps.state == GPS_FIX && (!vu || T - vu > 36000)) {     // au premier signal, puis toutes les 10 minutes
+        int a[6] = {gps.an, gps.mois, gps.jour, gps.hh, gps.mm, gps.ss}, b[6] = {gps.an, gps.mois, gps.jour, gps.hh, gps.mm, gps.ss};
+        if (!memcmp(a, b, sizeof a) && a[0] >= 2024) { vu = T ? T : 1; if (heure_gps(a[0], a[1], a[2], a[3], a[4], a[5])) { dire |= 2; cfg_save(); } }   // deux lectures identiques : le fil du GPS n'ecrivait pas
+    }
+    if (++n % 18000 == 240) {                                   // 4 s apres le lancement, puis toutes les 5 minutes (T ne part pas de 0)
+        int k = libre_ko();
+        if (k >= 0 && k < 2048 && !plein) { plein = 1; dire |= 1; rapport("Carte memoire presque pleine : %d Ko libres", k); }
+        else if (k >= 4096) { plein = 0; dire &= ~1; }
+    }
+    if (!dire || toast_t > 0) return;
+    if (dire & 1) { dire &= ~1; au_beep(2); ui_toast("Carte m\xe9moire pleine", "LIBERE DE LA PLACE : SAUVEGARDES EN DANGER"); }
+    else { dire &= ~2; ScePspDateTime t; char c[32]; heure(&t); sprintf(c, "IL EST %02d:%02d", t.hour, t.minute); ui_toast("Heure corrig\xe9" "e par le GPS", c); }
+}
 static void aide_touches(void) {                                // trois lignes en bas, quelques secondes en arrivant sur un ecran
     static const char *h[NSCREEN][2] = {{"X LECTURE   < > PISTE (TENIR : AVANCE)   HAUT BAS : SON", "ROND FAVORI   CARRE ALEATOIRE   SELECT DECOR"},
         {"X OUVRIR OU LIRE   CARRE OPTIONS   TRIANGLE CHERCHER", "ROND RETOUR   < > LETTRE SUIVANTE"},
@@ -1545,7 +1704,7 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     if (veille && hit & ~B_START) { veille = 0; hit = rep = held = 0; }
     else if (hit & B_SEL && scr != S_K7 && !rapide) { veille = 1; hit = rep = held = 0; }
     if (demo_tick(hit)) return; if (demo) hit = rep = held = lx = ly = 0;
-    { static int dit; if (!dit && T > 20) { dit = 1; if (cfg.prenom[0]) accueil(); } }
+    { static int dit; if (!dit && T > 20) { dit = 1; if (secours) { au_beep(1); ui_toast("D\xe9marrage de secours", "MUSIQUE ET TRAJET NON REPRIS"); } else if (cfg.prenom[0]) accueil(); } }
     T++; gfx_t = T; spectrum(); cover_tick(); fps += (1 / (dt > .001f ? dt : .001f) - fps) * .05f;
     static int lum; if (T % 64 == 1) { int n = ui_is_night(); if (n != isnight || moment != lum) { isnight = n; lum = moment; gfx_set_look(cfg.theme, cfg.car, isnight); } }   // feux et couleurs changent ensemble
     static int lr_avant = -1, lr_t;  if (lr_t > 0) lr_t--;
@@ -1561,15 +1720,17 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
         else if (bat_bas && (ch || bat > 15)) bat_bas = 0;
     }
     int rh = hit, rr = rep; if (rapide) hit = rep = held = lx = ly = 0;
+    if (prop_t > 0 && prop_libre()) {                          // proposition a l'ecran : X oui, O non
+        if (hit & B_X) { prop_oui(); hit &= ~B_X; } else if (hit & B_O) { prop_t = 0; hit &= ~B_O; } }
     if (hit & B_START) au_toggle();
     if (alt > 0) alt--;
     if (cfg.alert && limit && car_kmh > limit + 5 && alt <= 0) { char b[24]; au_beep(2); alt = 600; if (scr != S_MAP && !(gros_ici && scr == S_DASH)) { sprintf(b, "Limite \xe0 %d", limit); ui_toast(b, street); } }
     if (au_gen != seen) { if (seen && scr != S_K7 && !veille) ui_toast(now.title, now.artist); seen = au_gen; }   // apres l'ouverture du fichier : c'est le bon titre
-    if (cfg.fuelm && !low && T > 300 && cfg.tank * 1000.0f / cfg.conso - cfg.fuelm / 1000.0f < 60) { low = 1; au_say(V_PLEIN, -1); ui_toast("Pense au plein", "CARTE > TRIANGLE > STATIONS-SERVICE"); }
+    if (cfg.fuelm && !low && T > 300 && cfg.tank * 1000.0f / cfg.conso - cfg.fuelm / 1000.0f < 60) { low = 1; au_say(V_PLEIN, -1); ui_toast("Pense au plein", "CARTE > TRIANGLE > LIEUX UTILES"); }
     if (scr != S_SET) diag_close();
     diag_tick();
     static int roule; roule = car_kmh > (roule ? 4 : 12); grand = cfg.gros == 2 || (cfg.gros && roule); gros_ici = plein = 0;
-    guide_tick(dt); jr_tick(dt, street); tr_tick(dt); route_tick(dt);
+    guide_tick(dt); jr_tick(dt, street); tr_tick(dt); route_tick(dt); detour_tick(); prop_tick(); horloges();
     // le nom de rue et la limitation restent a jour hors de l'ecran carte
     static int st; if (scr != S_MAP && ++st % 30 == 0 && car_ok) map_street(car_x, car_y, street, sizeof street, &limit);
     if (veille) { advance(dt); if (veille == 2) scr_ecran(dt); else scr_veille(); toast(); power_box(); return; }
@@ -1587,7 +1748,7 @@ void ui_frame(int hit, int rep, int held, int lx, int ly, float dt) {
     if (!gros_ici) { if (scr == S_DASH) guide_mini(128, 14, 108); else if (scr != S_MAP) guide_mini(38, 12, 164); }
     if (scr == S_DISC || scr == S_SET) zone_badge(SW - 78, aide_ici ? SH - 42 : SH - 13);   // en bas a droite : la liste reste lisible
     else if (scr != S_MAP) zone_badge(gros_ici && scr == S_DASH ? 163 : 3, gros_ici ? scr == S_DASH ? 60 : 61 : scr == S_DASH ? 13 : 31);
-    if (!rapide) toast(); power_box();
+    if (!rapide) { prop_dessin(); toast(); } power_box();
     if (volet > 0) { int h = volet-- * 8 / 14; for (int y = 0; y < SH; y += 8) rect(0, y + 8 - h, SW, h, K); }   // suite du lancement
 }
 

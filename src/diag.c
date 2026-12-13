@@ -20,7 +20,7 @@ const char *diag_avis(int l) {
     return a[diag_phase()][l];
 }
 static void diag_ecris(void) {
-    char *b = malloc(6000); if (!b) return; int k, v = sceKernelDevkitVersion(); ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
+    char *b = malloc(6000); if (!b) return; int k, v = sceKernelDevkitVersion(); ScePspDateTime d; heure(&d);
     k = sprintf(b, "PROBE - DIAGNOSTIC DU GPS PSP-290\r\n%02d/%02d/%d %02d:%02d, firmware %d.%d%d\r\n\r\nRESULTAT : %s\r\n           %s\r\n\r\nETAPES (essai %d)\r\n", d.day, d.month, d.year, d.hour, d.minute, v >> 24, v >> 16 & 255, v >> 8 & 255, diag_avis(0), diag_avis(1), diag.essais);
     for (int i = 0; i < NETAPE; i++) {
         if (i < diag.fait) k += sprintf(b + k, "%-16s %s  %08X\r\n", gps_etape[i], etape_ok(i) ? "ok   " : "ECHEC", diag.code[i]);

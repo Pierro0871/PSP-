@@ -38,7 +38,7 @@ typedef struct {
     float best;                  // record du 0 a 100
     int going; Place dest;       // guidage a reprendre au prochain demarrage
     int nrec; Place rec[6];      // dernieres destinations
-    int voix, route;             // guidage parle ; 0 rapide, 1 court, 2 sans autoroute
+    int voix, route;             // guidage parle ; 0 rapide, 1 court, 2 sans autoroute, 3 sans peage
     int nstep; Place step[4];    // etapes avant la destination
     int fondu, band[5];          // secondes ; egaliseur perso en dB
     int hsv[3];                  // peinture perso
@@ -52,12 +52,18 @@ typedef struct {
     int depart, dernier;         // ecran au demarrage : 0 K7, 1 carte, 2 bord, 3 le dernier ; dernier ecran vu (0 K7, 1 disques, 2 carte, 3 bord)
     int aide, jours, jour;       // aide des touches : 0 non, 1 les 5 premiers jours, 2 toujours ; jours d'utilisation, dernier jour compte
     int voixvol;                 // volume de la voix : 0 tres bas a 4 tres fort, 2 normal
+    int hdelta;                  // secondes a ajouter a l'horloge de la PSP, d'apres le GPS
 } Config;
 extern Config cfg;
 extern char app_dir[256];
 void cfg_load(void);
 void cfg_save(void);
 void cfg_usine(void);                          // reglages d'usine : garde lieux, compteurs, musique et trajet
+void heure(ScePspDateTime *t);                 // heure locale de la PSP, corrigee par le GPS
+int  heure_gps(int an, int mois, int jour, int h, int m, int s);   // heure UTC du GPS : corrige l'horloge ; minutes d'ecart d'avant
+int  libre_ko(void);                           // place libre sur la carte memoire, -1 si inconnue
+int  demarrage(void);                          // demarrages qui ont tourne court juste avant celui-ci ; le compte repart
+void demarrage_ok(void);                       // l'appli tourne bien : remet le compte a zero
 extern void (*cfg_filtre)(Config *c);          // retouche la copie enregistree (demo en cours)
 
 // ---------- bibliotheque ----------
@@ -142,6 +148,7 @@ typedef struct {
     int state, err; const char *errwhere;
     double lat, lon; float speed, course, alt, hdop;
     int hh, mm, ss, nsat, nused; Sat sat[32];
+    int an, mois, jour;                        // date UTC du GPS
     unsigned int stamp;                        // change a chaque nouvelle position
 } Gps;
 extern Gps gps;
@@ -170,7 +177,10 @@ void jr_save(int csv);
 
 // ---------- carte ----------
 typedef struct { int x, y; unsigned int name; } Search;
-typedef struct { unsigned int to; unsigned short t, len; unsigned int name; } Edge; // t 1/10 s, len dm
+typedef struct { unsigned int to; unsigned short t, len; unsigned int name; } Edge; // t 1/10 s, len dm ; name : nom (24 bits), classe (4), peage (1), rond-point (bit 31)
+#define E_CLS(e) ((e).name >> 24 & 15)
+#define E_PEAGE(e) ((e).name >> 28 & 1)
+enum { MF_PEAGE = 1, MF_SORTIE = 2, MF_LIEUX = 4 }; extern int map_feat;        // ce que sait la carte (outil recent)
 typedef struct { int x, y; } Node;
 typedef struct { unsigned int via, from, to; } Ban;                // virage interdit ; tries
 extern Ban *map_bans; extern int map_nbans;
@@ -197,8 +207,8 @@ extern float route_s; extern int zone_ici;                // secondes au volant 
 
 // ---------- itineraire ----------
 enum { MV_STRAIGHT, MV_SLIGHT, MV_TURN, MV_SHARP, MV_UTURN, MV_ROUND, MV_ARRIVE };
-typedef struct { int pt; short type, left, exit; const char *name; } Maneuver;
-typedef struct { int x, y; float d; float kmh; } RPoint;
+typedef struct { int pt; short type, left, exit, cls; const char *name; } Maneuver;   // arrivee : exit = 1 si le cote est connu ; cls : classe de la route prise
+typedef struct { int x, y; float d; float kmh; unsigned char cls, peage, pad[2]; } RPoint;
 enum { RT_NONE, RT_BUSY, RT_OK, RT_FAIL, RT_ARRIVED };
 extern volatile int rt_state;
 extern RPoint *rt_pts; extern int rt_n; extern Maneuver *rt_mv; extern int rt_nmv;
@@ -210,4 +220,7 @@ void rt_init(void);
 void rt_go(int x, int y, const char *name);
 void rt_stop(void);
 void rt_update(void);
+int  rt_detour(float m);                       // evite la route devant sur m metres et recalcule ; 0 si rien a eviter
+void rt_oublie(void);                          // nouvelle destination : plus rien a eviter
+extern unsigned int rt_ev[128][2]; extern int rt_nev, rt_pris;   // troncons evites ; combien le trajet en prend encore
 int  rt_next(float *dist);                     // prochaine manoeuvre, -1 si aucune

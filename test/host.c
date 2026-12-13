@@ -38,7 +38,18 @@ unsigned int sceKernelGetSystemTimeLow(void) { return us; }
 int sceCtrlPeekBufferPositive(SceCtrlData *p, int n) { p->Buttons = btn; p->Lx = stickx; p->Ly = sticky; return 1; }
 static volatile int pile = 80; int scePowerGetBatteryLifePercent(void) { return pile; }
 int scePowerIsPowerOnline(void) { return power; } int scePowerRequestSuspend(void) { sleeps++; if (cbs[1]) cbs[1](0, PSP_POWER_CB_RESUME_COMPLETE, 0); return 0; }
-static int heure = 14; int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d) { int s = us / 1000000; d->year = 2026; d->month = 6; d->day = 15; d->hour = (heure + s / 3600) % 24; d->minute = s / 60 % 60; d->second = s % 60; d->microsecond = 0; return 0; }
+static int h0 = 14; int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d) { int s = us / 1000000; d->year = 2026; d->month = 6; d->day = 15 + (h0 + s / 3600) / 24; d->hour = (h0 + s / 3600) % 24; d->minute = s / 60 % 60; d->second = s % 60; d->microsecond = 0; return 0; }
+static int gps_avance;                                          // secondes d'avance de l'heure du GPS sur l'horloge de la PSP
+static void gps_heure(ScePspDateTime *d) {                       // le GPS donne l'heure UTC : 2 h de moins en juin (fuseau 60 min, heure d'ete)
+    long long s = us / 1000000 + h0 * 3600LL - 7200 + gps_avance; d->year = 2026; d->month = 6; d->day = 15 + (int)(s / 86400); s %= 86400;
+    d->hour = s / 3600; d->minute = s / 60 % 60; d->second = s % 60; d->microsecond = 0;
+}
+int sceUtilityGetSystemParamInt(int id, int *v) { *v = id == PSP_SYSTEMPARAM_ID_INT_TIMEZONE ? 60 : id == PSP_SYSTEMPARAM_ID_INT_DAYLIGHTSAVINGS ? 1 : 0; return 0; }
+static int libre_test = 1 << 20;                                 // Ko libres sur la carte memoire simulee
+int sceIoDevctl(const char *dev, unsigned int cmd, void *in, int inlen, void *out, int outlen) {
+    if (cmd != 0x02425818 || inlen < (int)sizeof(void *) || strcmp(dev, "ms0:")) return -1;
+    unsigned int *c = *(unsigned int **)in; c[0] = 1 << 20; c[1] = libre_test / 32; c[2] = 0; c[3] = 512; c[4] = 64; return 0;   // grappes de 32 Ko
+}
 static FILE *film; static int pcm = -1; static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc; static volatile int vides, raz;   // blocs muets ; remise a zero faite par le fil audio lui-meme, sinon elle se perd
 int sceAudioOutputPannedBlocking(int c, int l, int r, void *b) {
     if (raz) { pow_sum = 0; pow_n = 0; peak_out = 0; vides = 0; raz = 0; }
@@ -58,12 +69,13 @@ static volatile double glat = 51.5079, glon = -0.1281; static volatile float gkm
 int sceUsbGpsGetData(SceUsbGpsPositionData *p, SceUsbGpsSatelliteData *s) {
     static unsigned long long l; static float done; static int was; float dt = l ? (us - l) / 1e6f : 0; l = us; float m = gkmh / 3.6f * dt;
     if (suit && rt_state == RT_OK && rt_n > 1) {
-        if (!was) done = 0; done += m; int i = 0; while (i < rt_n - 2 && rt_pts[i + 1].d < done) i++;
+        static const RPoint *vu; static float vt; if (!was || rt_pts != vu || rt_total != vt) { done = 0; vu = rt_pts; vt = rt_total; }   // nouveau trajet : il part de la voiture
+        done += m; int i = 0; while (i < rt_n - 2 && rt_pts[i + 1].d < done) i++;
         float len = rt_pts[i + 1].d - rt_pts[i].d, f = len > 0 ? (done - rt_pts[i].d) / len : 1; if (f > 1) f = 1; if (f < 0) f = 0; double a, b;
         int dx = rt_pts[i + 1].x - rt_pts[i].x, dy = rt_pts[i + 1].y - rt_pts[i].y; world_to_ll(rt_pts[i].x + dx * f, rt_pts[i].y + dy * f, &a, &b); glat = a; glon = b;
         if (dx || dy) gcap = fmodf(atan2f(dx, -dy) * 57.29578f + 360, 360); was = 1;
     } else { was = 0; glat += m * cos(gcap / 57.29578) / 111320; glon += m * sin(gcap / 57.29578) / 111320 / cos(glat / 57.29578); }
-    sceRtcGetCurrentClockLocalTime(&p->datetime); p->quality = p->mode = gfix; p->latitude = glat; p->longitude = glon; p->speed = gkmh; p->course = gcap; p->altitude = 35; p->hdop = 1;
+    gps_heure(&p->datetime); p->quality = p->mode = gfix; p->latitude = glat; p->longitude = glon; p->speed = gkmh; p->course = gcap; p->altitude = 35; p->hdop = 1;
     s->num_sv_view = gsat; for (int i = 0; i < gsat; i++) { s->sv_view[i].id = i * 3 + 1; s->sv_view[i].snr = 25 + i * 2; s->sv_view[i].used = gfix && i < 7; } return 0;
 }
 
@@ -94,7 +106,7 @@ static double niveau(float s) { raz = 1; while (raz) attend(.01f); attend(s); re
 #define R1 PSP_CTRL_RTRIGGER
 #define L1 PSP_CTRL_LTRIGGER
 static int depart;
-int ui_etat(int *r); int ui_eco(void); int ui_drapeaux(void);
+int ui_etat(int *r); int ui_eco(void); int ui_drapeaux(void); int ui_liste(int *sur);
 
 static void essai1(void) {                                     // ancien fichier de reglages, musique, guidage, coupure de contact
     attend(.2f); cfg.ecran = 0; cfg.aide = 0; attend(6.7f); photo("01_logo"); attend(1.6f); photo("02_k7");
@@ -192,8 +204,8 @@ static void essai4(void) {                                     // musique, voix,
     CHECK(faits > 25 && !avec && sans, "%d trajets : %d en infraction avant, %d maintenant", faits, sans, avec);
     Node *d = &map_nodes[map_nnodes / 5]; float lg[2], tp[2]; for (int m = 0; m < 2; m++) { cfg.route = m; rt_go(d->x, d->y, "t"); attend(.1f); jusqua(RT_OK, 10); lg[m] = rt_total; tp[m] = rt_secs; } cfg.route = 0; CHECK(lg[1] <= lg[0] + 1 && tp[1] >= tp[0] - 1, "rapide %d m %d s, court %d m %d s", (int)lg[0], (int)tp[0], (int)lg[1], (int)tp[1]); rt_stop();
     // etapes
-    appui(R1); appui(R1); attend(.5f); appui(TRI); photo("24_menu"); for (int i = 0; i < 4; i++) appui(DOWN); appui(X); attend(.2f); photo("25_parkings"); appui(X); jusqua(RT_OK, 15); appui(X); CHECK(rt_state == RT_OK && cfg.going, "parking choisi : %s", cfg.dest.name); attend(3);
-    appui(TRI); appui(DOWN); appui(DOWN); appui(X); appui(X); attend(.2f); photo("26_etape"); appui(X); CHECK(jusqua(RT_OK, 15) && cfg.nstep == 1, "etape ajoutee : %s", cfg.step[0].name); appui(TRI); for (int i = 0; i < 6; i++) appui(DOWN); appui(X); photo("27_etapes"); appui(O); appui(O);
+    appui(R1); appui(R1); attend(.5f); appui(TRI); photo("24_menu"); for (int i = 0; i < 3; i++) appui(DOWN); appui(X); appui(DOWN); appui(X); attend(.2f); photo("25_parkings"); appui(X); jusqua(RT_OK, 15); appui(X); CHECK(rt_state == RT_OK && cfg.going, "parking choisi : %s", cfg.dest.name); attend(3);
+    appui(TRI); appui(DOWN); appui(DOWN); appui(X); appui(X); attend(.2f); photo("26_etape"); appui(X); CHECK(jusqua(RT_OK, 15) && cfg.nstep == 1, "etape ajoutee : %s", cfg.step[0].name); appui(TRI); for (int i = 0; i < 5; i++) appui(DOWN); appui(X); photo("27_etapes"); appui(O); appui(O);
     int j0 = ntrips, jm = ntrips ? trips[0].m : 0; suit = 1; gkmh = 60; for (int i = 0; i < 4000 && cfg.nstep; i++) { attend(.1f); if (i == 80) photo("28_voix"); } CHECK(!cfg.nstep && cfg.going, "etape atteinte, on continue"); CHECK(jusqua(RT_ARRIVED, 400), "arrivee finale"); suit = 0; gkmh = 0; attend(10);
     CHECK(ntrips >= 1 && (ntrips > j0 || trips[0].m > jm) && trips[0].m > 1000, "journal : %d trajets, le dernier fait %d m en %d s", ntrips, trips[0].m, trips[0].s); jr_save(1); CHECK(existe("/PSP/GAME/PROBE/journal.csv"), "journal pour tableur"); int y, m, dd; jr_date(jr_now(), &y, &m, &dd); CHECK(y == 2026 && m == 6 && dd == 15, "dates : %d/%d/%d", dd, m, y);
     appui(R1); appui(TRI); appui(TRI); attend(.2f); photo("29_journal"); appui(TRI);
@@ -376,15 +388,97 @@ static void essai9(void) {
     for (int i = 0; i < 6 && ui_etat(0) != 4; i++) appui(R1); for (int i = 0; i < 3 && strcmp(cfg.map, "DEMO_LONDRES.pmp"); i++) { appui(RIGHT); attend(.5f); }
     CHECK(!strcmp(cfg.map, "DEMO_LONDRES.pmp") && map_nnodes > 0, "retour a la bonne carte");
 }
+// ---------- essai 10 : carte inventee autour du Creusot (test/carte_essai.py) ----------
+#define LAT0 46.80
+#define LON0 4.43
+static void ici(double x, double y) { glat = LAT0 + y / 111320; glon = LON0 + x / (111320 * cos(LAT0 / 57.29578)); }    // en metres : x vers l'est, y vers le nord
+static double loc_x(void) { return (glon - LON0) * 111320 * cos(LAT0 / 57.29578); } static double loc_y(void) { return (glat - LAT0) * 111320; }
+static void prepare10(void) {
+    const char *d = "/PSP/GAME/PROBE/"; char p[200];
+    for (int i = 0; i < 4; i++) { snprintf(p, sizeof p, "%s%s", d, (const char *[]){"probe.cfg", "probe.tmp", "probe.bak", "rapport.txt"}[i]); unlink(path(p)); }
+    cfg_load(); cfg.gps = 1; cfg.autooff = 0; cfg.ecran = 0; cfg.aide = 0; cfg.gros = 0; cfg.pause = 1; cfg.route = 0; cfg.autoplay = 1; strcpy(cfg.map, "ESSAI.pmp");
+    cfg.going = 1; ll_to_world(LAT0 - 850 / 111320.0, LON0 + 5450 / (111320 * cos(LAT0 / 57.29578)), &cfg.dest.x, &cfg.dest.y); strcpy(cfg.dest.name, "Trajet d'avant");
+    strcpy(cfg.last, "ms0:/MUSIC/Essai MP3/01 fort.mp3"); cfg.lastpos = 5000;
+    ecrit_cfg("/PSP/GAME/PROBE/probe.cfg", &cfg); memset(&cfg, 0, sizeof cfg);
+    ecrit("/PSP/GAME/PROBE/probe.run", "1", 1);                 // le lancement d'avant s'est arrete juste apres son demarrage
+    libre_test = 1000; gps_avance = 75 * 60; ici(0, -800); gcap = 0; gkmh = 0;   // carte memoire presque pleine ; horloge de la PSP en retard de 75 min
+}
+static int sortie27(void) { for (int i = 0; i < rt_nmv; i++) if (!strncmp(rt_mv[i].name, "Sortie 27", 9)) return i; return -1; }
+static float metres(int peage) { float m = 0; for (int i = 1; i < rt_n; i++) if (peage ? rt_pts[i].peage : rt_pts[i].cls == 11) m += rt_pts[i].d - rt_pts[i - 1].d; return m; }
+static int nationale(void) { for (int i = 1; i < rt_n; i++) if (rt_pts[i].cls == 10) return 1; return 0; }
+static int teinte(int x0, int y0, int x1, int y1, int c) { int f = frames, n = 0; while (frames == f) usleep(100); for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) n += tex[y * 256 + x] == c; return n; }
+static void menu_gps(int n) { appui(TRI); for (int i = 0; i < n; i++) appui(DOWN); appui(X); attend(.2f); }
+static void essai10(void) {
+    static const char *rap = "/PSP/GAME/PROBE/rapport.txt"; Config c; int n, sur; char *b; attend(9);
+    // lancement d'avant interrompu : ni musique ni trajet ; carte memoire presque pleine ; heure donnee par le GPS
+    CHECK(au_index < 0 && !cfg.going && rt_state == RT_NONE, "demarrage de secours : ni musique ni trajet repris");
+    CHECK(dans(rap, "Demarrage de secours") && dans(rap, "01 fort.mp3"), "demarrage de secours note dans le rapport, avec le morceau");
+    CHECK(map_ok && map_feat == 7 && !strcmp(cfg.map, "ESSAI.pmp"), "carte d'essai : peages, sorties et lieux connus (%d)", map_feat);
+    ScePspDateTime t; heure(&t); int ecart = ((t.hour * 60 + t.minute) - (14 * 60 + (int)(us / 60000000)) + 1440) % 1440;
+    CHECK(abs(cfg.hdelta - 4500) <= 2 && ecart >= 74 && ecart <= 76, "heure corrigee par le GPS : %+d s, %02d:%02d", cfg.hdelta, t.hour, t.minute);
+    CHECK(disque(&c) && abs(c.hdelta - 4500) <= 2, "correction de l'heure enregistree"); photo("130_secours");
+    // lieux utiles, sans trajet : les plus proches
+    for (int i = 0; i < 6 && ui_etat(0) != 2; i++) appui(R1);
+    menu_gps(3); CHECK((ui_drapeaux() >> 8) == 8, "menu GPS : lieux utiles"); photo("131_lieux_utiles");
+    static const int attendu[7] = {1, 2, 0, 2, 1, 1, 1}; int ok = 1;
+    for (int k = 0; k < 7; k++) { appui(X); attend(.2f); n = ui_liste(0); if (n != attendu[k]) { ok = 0; printf("       categorie %d : %d au lieu de %d\n", k, n, attendu[k]); } if (k == 4) photo("132_hopitaux"); appui(O); appui(DOWN); }
+    CHECK(ok, "stations, parkings, garages, aires, hopitaux, pharmacies et toilettes de la carte");
+    appui(O); appui(O); CHECK(!(ui_drapeaux() >> 8), "menus fermes");
+    CHECK(dans(rap, "Carte memoire presque pleine"), "carte memoire presque pleine : alerte et rapport (%d Ko)", libre_ko());     // 4 s apres l'animation de depart
+    // l'hopital : apercu du trajet rapide, par l'autoroute a peage et la sortie 27
+    menu_gps(3); for (int i = 0; i < 4; i++) appui(DOWN); appui(X); attend(.2f); appui(X); jusqua(RT_OK, 15); attend(.5f);
+    int ms = sortie27(); Maneuver *a = &rt_mv[rt_nmv - 1];
+    CHECK(rt_state == RT_OK && (ui_drapeaux() & 1) && !cfg.route && strstr(cfg.dest.name, "HOTEL-DIEU"), "hopital choisi : apercu du trajet rapide");
+    CHECK(metres(0) > 3000 && metres(1) > 3000, "trajet rapide : %.0f m d'autoroute, dont %.0f m a peage", metres(0), metres(1));
+    CHECK(ms >= 0 && rt_mv[ms].type == MV_SLIGHT && !rt_mv[ms].left && rt_mv[ms].cls == 11 && strstr(rt_mv[ms].name, "Chalon"), "sortie 27 annoncee meme si la bretelle s'ecarte peu : %s", ms >= 0 ? rt_mv[ms].name : "aucune");
+    CHECK(a->type == MV_ARRIVE && a->exit && !a->left, "arrivee a droite (on descend l'avenue)"); photo("133_apercu_rapide");
+    appui(RIGHT); appui(RIGHT); appui(RIGHT); jusqua(RT_OK, 15); attend(.5f); a = &rt_mv[rt_nmv - 1];
+    CHECK(cfg.route == 3 && rt_state == RT_OK && metres(1) == 0 && nationale(), "sans peage : par la nationale");
+    CHECK(a->type == MV_ARRIVE && a->exit && a->left, "arrivee a gauche (on remonte l'avenue)"); photo("134_apercu_sans_peage");
+    appui(RIGHT); jusqua(RT_OK, 15); attend(.3f); CHECK(!cfg.route && metres(1) > 3000, "retour au trajet rapide");
+    appui(X); attend(.5f); CHECK(cfg.going && !(ui_drapeaux() & 1), "X : en route");
+    // detour : on evite les 3 km devant, l'autoroute est laissee pour la nationale
+    float avant = rt_secs; menu_gps(4); jusqua(RT_OK, 15); attend(1);
+    CHECK(rt_nev > 0 && !rt_pris && metres(0) == 0 && nationale() && rt_secs > avant + 30, "detour : par la nationale, %d s de plus", (int)(rt_secs - avant)); photo("135_detour");
+    { int m7 = cfg.mode7, z = cfg.zoom; cfg.mode7 = 0; cfg.zoom = 6; attend(.3f); photo("135b_detour_vu_de_haut"); cfg.mode7 = m7; cfg.zoom = z; attend(.2f); }   // les routes evitees, en tirets
+    // on repart vers l'hopital : les routes evitees sont oubliees
+    menu_gps(3); for (int i = 0; i < 4; i++) appui(DOWN); appui(X); attend(.2f); appui(X); attend(.2f); appui(DOWN); appui(X); jusqua(RT_OK, 15); attend(.5f);
+    CHECK(!rt_nev && metres(1) > 3000 && (ui_drapeaux() & 1), "nouveau trajet : les routes evitees sont oubliees"); appui(X); attend(.3f);
+    // deux heures de route : l'aire suivante est proposee, X en fait une etape
+    suit = 1; gkmh = 110; for (int i = 0; i < 900 && !(loc_y() > 200 && loc_x() > 1100); i++) attend(.1f);
+    CHECK(loc_y() > 200 && loc_x() > 1100 && rt_state == RT_OK, "sur l'autoroute");
+    route_s = 7199.5f; for (int i = 0; i < 40 && !(ui_drapeaux() & 32); i++) attend(.1f);
+    CHECK((ui_drapeaux() & 32) && (ui_drapeaux() >> 6 & 3) == 2, "deux heures de route : aire proposee"); photo("136_pause");
+    appui(X); attend(.3f); CHECK(cfg.nstep == 1 && strstr(cfg.step[0].name, "AIRE DU CREUSOT"), "X : l'aire devient la premiere etape (%s)", cfg.step[0].name);
+    for (int i = 0; i < 600 && cfg.nstep; i++) attend(.1f); jusqua(RT_OK, 15); attend(.3f);
+    CHECK(!cfg.nstep && cfg.going && rt_state == RT_OK, "aire atteinte : on repart vers l'hopital");
+    menu_gps(3); for (int i = 0; i < 3; i++) appui(DOWN); appui(X); attend(.3f); n = ui_liste(&sur);
+    CHECK(n == 2 && sur, "en route : l'aire de devant d'abord, a sa distance par la route"); photo("137_aires_en_route"); appui(O); appui(O); appui(O);
+    // panneau de la sortie 27 : bleu, avec le numero
+    float dist; ms = sortie27(); n = rt_next(&dist); attend(.2f);
+    int bleu = teinte(38, 28, 184, 38, 97), blanc = teinte(39, 29, 60, 37, 9);          // M_WATER : le bleu des panneaux d'autoroute
+    CHECK(ms >= 0 && n == ms && bleu > 300 && blanc > 20, "panneau de sortie : bleu %d, numero %d, a %.0f m", bleu, blanc, dist); photo("138_panneau_sortie");
+    // detour sur l'autoroute : pas d'autre chemin
+    menu_gps(4); jusqua(RT_OK, 15); attend(.5f);
+    CHECK(rt_nev > 0 && rt_pris > 0 && sortie27() >= 0, "detour sur l'autoroute : pas d'autre chemin, on garde la sortie 27");
+    // pres de l'arrivee : un parking est propose
+    for (int i = 0; i < 1200 && !(ui_drapeaux() & 32); i++) attend(.1f);
+    CHECK((ui_drapeaux() & 32) && (ui_drapeaux() >> 6 & 3) == 1 && rt_total - rt_done < 1000, "pres de l'arrivee : parking propose"); photo("139_parking");
+    appui(X); attend(.3f); jusqua(RT_OK, 15);
+    CHECK(strstr(cfg.dest.name, "PARKING DE LA MAIRIE") && !rt_nev && cfg.going, "X : direction %s", cfg.dest.name);
+    for (int i = 0; i < 900 && rt_state != RT_ARRIVED && cfg.going; i++) attend(.1f);
+    CHECK(rt_state == RT_ARRIVED || !cfg.going, "arrive au parking"); suit = 0; gkmh = 0;
+    b = lit("/PSP/GAME/PROBE/probe.run", &n); CHECK(b && n >= 1 && b[0] == '0', "30 s sans souci : le prochain lancement sera normal"); free(b);
+}
 #include "film.h"
-static void *scenario(void *a) { (depart == 9 ? essai9 : depart == 8 ? essai8 : depart == 7 ? essai7 : depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
+static void *scenario(void *a) { (depart == 10 ? essai10 : depart == 9 ? essai9 : depart == 8 ? essai8 : depart == 7 ? essai7 : depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
 
 static void ancien(void) {                                     // fichier ecrit par la version precedente (936 octets, sans les ajouts)
     Config c; memset(&c, 0, sizeof c); c.theme = 1; c.repeat = 1; c.autoplay = 1; c.gps = 1; c.mode7 = 1; c.alert = 1; c.beep = 1; c.zoom = 2; c.odo = 60000; c.nfav = 1;
     ll_to_world(51.5138, -0.0984, &c.fav[0].x, &c.fav[0].y); strcpy(c.fav[0].name, "Saint Paul"); int m = 0x50524231, sz = offsetof(Config, odom); FILE *f = fopen(path("/PSP/GAME/PROBE/probe.cfg"), "wb"); fwrite(&m, 4, 1, f); fwrite(&sz, 4, 1, f); fwrite(&c, sz, 1, f); fclose(f);
 }
 int main(int argc, char **argv) {
-    char *av[2] = {"ms0:/PSP/GAME/PROBE/EBOOT.PBP", 0}; pthread_t t; depart = atoi(argv[1]); snprintf(root, sizeof root, "%s", argv[2]); if (depart == 1) ancien(); if (depart == 9) prepare9();
+    char *av[2] = {"ms0:/PSP/GAME/PROBE/EBOOT.PBP", 0}; pthread_t t; depart = atoi(argv[1]); snprintf(root, sizeof root, "%s", argv[2]); if (depart == 1) ancien(); if (depart == 9) prepare9(); if (depart == 10) prepare10();
     if (depart == 3) gfix = 0;
     if (depart == 6) { film = popen(getenv("FILM"), "w"); pcm = open("film.pcm", O_RDWR | O_CREAT | O_TRUNC, 0666); }
     pthread_create(&t, 0, scenario, 0); psp_main(1, av); pthread_join(t, 0); printf("essai %d : %d / %d\n", depart, total - bad, total); fflush(stdout); if (film) pclose(film); _exit(bad != 0);
