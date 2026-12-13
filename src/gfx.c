@@ -131,8 +131,9 @@ void gfx_set_look(int theme, int car, int night) {
         static const unsigned char te[2][3] = {{100, 88, 92}, {108, 84, 62}};
         for (int i = 120; i < 128; i++) for (int c = 0; c < 3; c++) { int v = pal[i][c] * te[moment - 1][c] / 100; pal[i][c] = v > 255 ? 255 : v; }
     }
-    if (night) for (int i = 1; i < 256; i++) if (i < 16 || i > 31) {      // nuit : moins de bleu et de lumiere
-        pal[i][0] = pal[i][0] * 74 / 100; pal[i][1] = pal[i][1] * 65 / 100; pal[i][2] = pal[i][2] * 62 / 100;
+    if (night) for (int i = 1; i < 256; i++) if (i < 16 || i > 31) {      // nuit : moins de bleu et de lumiere ; les photos assombries sans virer au brun
+        int ph = (i >= 130 && i < 160) || i >= 224;
+        pal[i][0] = pal[i][0] * (ph ? 62 : 74) / 100; pal[i][1] = pal[i][1] * (ph ? 62 : 65) / 100; pal[i][2] = pal[i][2] * (ph ? 60 : 62) / 100;
     }
 }
 
