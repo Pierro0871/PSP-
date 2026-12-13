@@ -217,7 +217,7 @@ static int dec_read(short *out) {                      // <= 1152 trames stereo
 
 // ---------- egaliseur a 5 bandes : deux plateaux aux bouts, trois cloches au milieu ----------
 typedef struct { float b0, b1, b2, a1, a2; int on; } Bq;
-static Bq F[5], Fn[5]; static float Z[5][2][2], pre = 1, pren = 1; static volatile int eq_new;
+static Bq F[5]; static float Z[5][2][2], pre = 1; static volatile int eq_gen, eq_want;
 static void biquad(Bq *f, int kind, float f0, float db) {
     float a = powf(10, db / 40), w = 2 * 3.14159265f * f0 / 44100, c = cosf(w), s = sinf(w), q = 2 * sqrtf(a) * s * .70710678f, al = s / 1.8f, a0; f->on = db != 0;
     if (kind == 1) { a0 = 1 + al / a; f->b0 = (1 + al * a) / a0; f->b1 = f->a1 = -2 * c / a0; f->b2 = (1 - al * a) / a0; f->a2 = (1 - al / a) / a0; return; }
@@ -230,15 +230,15 @@ int au_band(int p, int k) {
     static const signed char g[6][5] = {{0, 0, 0, 0, 0}, {6, 3, 0, 0, 0}, {5, 2, -1, 3, 4}, {-5, -1, 3, 3, 1}, {0, 0, 0, 3, 6}, {10, 5, 0, 0, 2}};
     return p == 6 ? cfg.band[k] : g[p][k];
 }
-void au_set_eq(int p) {
+void au_set_eq(int p) { p = (p % 7 + 7) % 7; cfg.eq = p; eq_want = p; __sync_synchronize(); eq_gen++; }   // le fil du son refait les filtres : l'ecran n'attend jamais
+static void eq_calc(int p) {
     static const float fq[5] = {100, 250, 1000, 3500, 8000}; int m = 0;
-    p = (p % 7 + 7) % 7; cfg.eq = p; while (eq_new && running) sceKernelDelayThread(1000);
-    for (int k = 0; k < 5; k++) { int g = au_band(p, k); if (g > m) m = g; biquad(&Fn[k], k == 0 ? 0 : k == 4 ? 2 : 1, fq[k], g); }
-    pren = powf(10, -m * .7f / 20); eq_new = 1;
+    for (int k = 0; k < 5; k++) { int g = au_band(p, k); if (g > m) m = g; biquad(&F[k], k == 0 ? 0 : k == 4 ? 2 : 1, fq[k], g); }
+    pre = powf(10, -m * .7f / 20);
 }
 static inline int sat(int v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 static void eq_run(short *s, int n) {
-    if (eq_new) { memcpy(F, Fn, sizeof F); pre = pren; __sync_synchronize(); eq_new = 0; }
+    static int vu = -1; int g = eq_gen; if (g != vu) { vu = g; eq_calc(eq_want); }
     int any = 0; for (int k = 0; k < 5; k++) { any |= F[k].on; if (!F[k].on) memset(Z[k], 0, sizeof Z[k]); } if (!any) return;
     for (int c = 0; c < 2; c++) {
         float v[BLOCK]; for (int i = 0; i < n; i++) v[i] = s[i * 2 + c] * pre;
@@ -352,7 +352,7 @@ static int dec_thread(SceSize a, void *p) {
         if (cmd) {
             sceKernelWaitSema(cmd_sema, 1, 0); int c = cmd, t = cmd_track, ms = cmd_ms; cmd = 0; sceKernelSignalSema(cmd_sema, 1);
             flush_ring(); hn = mixn = 0;
-            if (c == 1) { loaded = dec_open(tracks[t].path, &ti) >= 0; if (loaded) { now = ti; au_gen++; fails = 0; } else if (ti.title[0] == 0) lib_name(tracks[t].path, now.title, 96); }
+            if (c == 1) { loaded = dec_open(tracks[t].path, &ti) >= 0; if (loaded) { now = ti; au_gen++; fails = 0; } else { const char *f = strrchr(tracks[t].path, '/'); rapport("Morceau illisible, passe : %s", f ? f + 1 : tracks[t].path); if (ti.title[0] == 0) lib_name(tracks[t].path, now.title, 96); } }
             if (loaded && (ms || c == 2)) { if (ms > ti.ms - 500 && ti.ms > 500) ms = ti.ms - 500; dec_seek(&ti, ms); }
             start_wr = wr; base_ms = ms; frac = 0;
             if (!cmd) pending = 0;
@@ -440,12 +440,13 @@ static void voice_mix(short *o) {
     int on = at < end || next >= 0; float tgt = on ? .3f : 1, d0 = duck; au_speaking = on || vreq;
     if (on || duck < .999f) { duck += (tgt - duck) * .3f; for (int i = 0; i < BLOCK; i++) { float g = d0 + (duck - d0) * i / BLOCK; o[i * 2] *= g; o[i * 2 + 1] *= g; } } else duck = 1;
     if (!on || (wait && wait--)) return;                      // le temps que la musique baisse
+    static const short gain[5] = {90, 154, 256, 384, 560}; int g = gain[cfg.voixvol >= 0 && cfg.voixvol < 5 ? cfg.voixvol : 2];   // volume de la voix, 256 = tel quel
     for (int i = 0; i < BLOCK; i += 2) {
         if (at >= end) { if (next < 0) break; int *of = (int *)(vox + 8); at = of[next]; end = of[next + 1]; next = -1; pr = ix = half = 0; }
         int n = half ? vox[at] >> 4 : vox[at] & 15; if (half) at++; half ^= 1;
         int s = step[ix], d = s >> 3, old = pr; if (n & 4) d += s; if (n & 2) d += s >> 1; if (n & 1) d += s >> 2;
-        pr = sat(n & 8 ? pr - d : pr + d); ix += adj[n & 7]; ix = ix < 0 ? 0 : ix > 88 ? 88 : ix; int m = (old + pr) / 2;
-        o[i * 2] = sat(o[i * 2] + m); o[i * 2 + 1] = sat(o[i * 2 + 1] + m); o[i * 2 + 2] = sat(o[i * 2 + 2] + pr); o[i * 2 + 3] = sat(o[i * 2 + 3] + pr);
+        pr = sat(n & 8 ? pr - d : pr + d); ix += adj[n & 7]; ix = ix < 0 ? 0 : ix > 88 ? 88 : ix; int m = (old + pr) / 2 * g >> 8, q = pr * g >> 8;
+        o[i * 2] = sat(o[i * 2] + m); o[i * 2 + 1] = sat(o[i * 2 + 1] + m); o[i * 2 + 2] = sat(o[i * 2 + 2] + q); o[i * 2 + 3] = sat(o[i * 2 + 3] + q);
     }
 }
 

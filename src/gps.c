@@ -13,7 +13,7 @@ int car_x, car_y, car_ok; float car_hdg, car_kmh, trip_km, max_kmh, trip_s;
 static int sn = -1, sp = -1, se = -1; static float sd;       // etat de la demonstration
 static volatile int run; static SceUID th = -1;
 
-static int fail(const char *w, int e) { gps.errwhere = w; gps.err = e; gps.state = GPS_ERROR; return -1; }
+static int fail(const char *w, int e) { gps.errwhere = w; gps.err = e; gps.state = GPS_ERROR; rapport("GPS : echec a l'etape %s (code %08X)", w, e); return -1; }
 
 const char *const gps_etape[NETAPE] = {"MODULE USBACC", "MODULE USBGPS", "PILOTE BUS", "PILOTE ACC", "PILOTE GPS", "OUVERTURE GPS", "ACTIVATION USB"}; Diag diag;
 int gps_mode(void) { return diag_on ? 1 : cfg.gps; }
@@ -85,7 +85,8 @@ static float bearing(int x0, int y0, int x1, int y1) { float a = atan2f(x1 - x0,
 // ---------- demonstration : suit l'itineraire, sinon se promene sur le reseau ----------
 static void sim(float dt) {
     static float v; float tgt = 50;
-    if (rt_state == RT_OK && rt_n > 1) {
+    if (ui_apercu) v = 0;                                        // apercu du trajet : la voiture attend le depart
+    else if (rt_state == RT_OK && rt_n > 1) {
         int i = rt_seg < rt_n - 2 ? rt_seg : rt_n - 2; tgt = rt_pts[i + 1].kmh;
         float dist; int m = rt_next(&dist); if (m >= 0 && dist < 60 && rt_mv[m].type != MV_STRAIGHT && tgt > 28) tgt = 28;
         v += (tgt - v) * dt * .8f; float d = rt_done + v / 3.6f * dt; if (d < .01f) d = .01f;

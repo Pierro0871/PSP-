@@ -25,17 +25,18 @@ static const char *path(const char *p) { static __thread char b[4][900]; static 
 static Cb cbs[8]; static int ncb;
 int sceKernelCreateCallback(const char *n, Cb f, void *a) { int k = !strcmp(n, "exit") ? 0 : 1; cbs[k] = f; ncb++; return k; }
 int sceKernelRegisterExitCallback(int c) { return 0; } int scePowerRegisterCallback(int s, int c) { return 0; } int sceKernelSleepThreadCB(void) { for (;;) pause(); }
-static struct { int (*f)(SceSize, void *); pthread_t t; } th[32]; static int nth;
+static struct { int (*f)(SceSize, void *); pthread_t t; } th[4096]; static int nth;          // la PSP supprime les taches finies ; ici on ne recycle pas
 static void *tramp(void *a) { th[(intptr_t)a].f(0, 0); return 0; }
 int sceKernelCreateThread(const char *n, int (*f)(SceSize, void *), int p, int st, int at, void *o) { th[nth].f = f; return nth++; }
 int sceKernelStartThread(int t, int n, void *a) { return pthread_create(&th[t].t, 0, tramp, (void *)(intptr_t)t); }
 int sceKernelWaitThreadEnd(int t, SceUInt *to) { struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_sec += 3; return pthread_timedjoin_np(th[t].t, 0, &ts); }
 int sceKernelTerminateDeleteThread(int t) { return 0; } int sceKernelDelayThread(int u) { usleep(u / VITE + 1); return 0; } void sceKernelExitGame(void) {}
-static sem_t sems[16]; static int nsem;
+static sem_t sems[64]; static int nsem;
 int sceKernelCreateSema(const char *n, int a, int i, int m, void *o) { sem_init(&sems[nsem], 0, i); return nsem++; }
 int sceKernelWaitSema(int s, int n, SceUInt *to) { while (sem_wait(&sems[s]) < 0) {} return 0; } int sceKernelSignalSema(int s, int n) { return sem_post(&sems[s]); }
 unsigned int sceKernelGetSystemTimeLow(void) { return us; }
 int sceCtrlPeekBufferPositive(SceCtrlData *p, int n) { p->Buttons = btn; p->Lx = stickx; p->Ly = sticky; return 1; }
+static volatile int pile = 80; int scePowerGetBatteryLifePercent(void) { return pile; }
 int scePowerIsPowerOnline(void) { return power; } int scePowerRequestSuspend(void) { sleeps++; if (cbs[1]) cbs[1](0, PSP_POWER_CB_RESUME_COMPLETE, 0); return 0; }
 static int heure = 14; int sceRtcGetCurrentClockLocalTime(ScePspDateTime *d) { int s = us / 1000000; d->year = 2026; d->month = 6; d->day = 15; d->hour = (heure + s / 3600) % 24; d->minute = s / 60 % 60; d->second = s % 60; d->microsecond = 0; return 0; }
 static FILE *film; static int pcm = -1; static unsigned long long played; static double pow_sum; static long pow_n; static volatile int peak_out; static volatile double min_bloc; static volatile int vides, raz;   // blocs muets ; remise a zero faite par le fil audio lui-meme, sinon elle se perd
@@ -93,9 +94,10 @@ static double niveau(float s) { raz = 1; while (raz) attend(.01f); attend(s); re
 #define R1 PSP_CTRL_RTRIGGER
 #define L1 PSP_CTRL_LTRIGGER
 static int depart;
+int ui_etat(int *r); int ui_eco(void); int ui_drapeaux(void);
 
 static void essai1(void) {                                     // ancien fichier de reglages, musique, guidage, coupure de contact
-    cfg.ecran = 0; attend(6.9f); photo("01_logo"); attend(1.6f); photo("02_k7");
+    attend(.2f); cfg.ecran = 0; cfg.aide = 0; attend(6.7f); photo("01_logo"); attend(1.6f); photo("02_k7");
     CHECK(ntracks == 6, "6 morceaux trouves sur toute la carte, sans les bruitages des jeux (%d)", ntracks);
     CHECK(cfg.odo == 60000 && cfg.nfav == 1 && cfg.theme == 1, "ancien fichier de reglages relu : %d km, %d favori", (int)cfg.odo, cfg.nfav);
     CHECK(cfg.conso == 90 && cfg.tank == 58 && cfg.autooff == 1, "nouveaux reglages a leur valeur par defaut");
@@ -121,7 +123,9 @@ static void essai1(void) {                                     // ancien fichier
     glat = 51.5079; glon = -0.1281; attend(2); int ut[2];
     appui(TRI); photo("05_menu"); appui(DOWN); appui(DOWN); appui(X); photo("06_favoris"); appui(X);
     CHECK(jusqua(RT_OK, 20), "itineraire calcule : %d m, %d manoeuvres", (int)rt_total, rt_nmv); int long0 = rt_total, cap = atan2f(rt_pts[1].x - rt_pts[0].x, rt_pts[0].y - rt_pts[1].y) * 57.29578f + 360;
-    CHECK(cfg.going && cfg.nrec == 1, "destination memorisee : %s", cfg.rec[0].name);
+    attend(.3f); CHECK((ui_drapeaux() & 1) && !cfg.going && cfg.nrec == 1, "apercu avant de partir : %s", cfg.rec[0].name); photo("06b_apercu");
+    appui(RIGHT); CHECK(jusqua(RT_OK, 20) && cfg.route == 1 && rt_total <= long0 + 1 && (ui_drapeaux() & 1), "apercu, droite : trajet court %d m (rapide %d m)", (int)rt_total, long0); photo("06c_apercu_court"); appui(LEFT); jusqua(RT_OK, 20);
+    appui(X); attend(.2f); CHECK(cfg.going && cfg.route == 0 && !(ui_drapeaux() & 1), "X : c'est parti, destination memorisee");
     for (int k = 0; k < 2; k++) { glat = 51.5079; glon = -0.1281; gcap = (cap + 180 * k) % 360; gkmh = 10; attend(.3f); while (car_kmh < 8.5f) attend(.05f); rt_go(rt_dx, rt_dy, rt_dest); attend(.1f); jusqua(RT_OK, 20); ut[k] = rt_mv[0].type == MV_UTURN; gkmh = 0; attend(1); }
     CHECK(!ut[0], "dans le bon sens : pas de demi-tour"); int nd = 0, nl = 0; static const double dep[5][2] = {{51.5155, -0.1180}, {51.5125, -0.1390}, {51.5200, -0.1300}, {51.5060, -0.0950}, {51.5180, -0.1050}};
     for (int q = 0; q < 5; q++) {                              // ailleurs : repartir a contresens doit donner un demi-tour ou un autre chemin
@@ -143,13 +147,16 @@ static void essai1(void) {                                     // ancien fichier
     // reglages : toutes les lignes
     for (int i = 0; i < 7; i++) appui(DOWN); photo("14_reglages"); appui(TRI); appui(TRI); for (int i = 0; i < 4; i++) appui(DOWN); photo("15_reglages"); appui(SQ); appui(SQ);
     // trajet a reprendre au prochain demarrage
-    for (int i = 0; i < 3; i++) appui(R1); attend(.3f); glat = 51.5079; glon = -0.1281; attend(3); appui(TRI); appui(DOWN); appui(X); photo("16_trajets"); appui(X); CHECK(jusqua(RT_OK, 20) && cfg.going, "derniers trajets : nouveau depart"); attend(1);
+    for (int i = 0; i < 3; i++) appui(R1); attend(.3f); glat = 51.5079; glon = -0.1281; attend(3); appui(TRI); appui(DOWN); appui(X); photo("16_trajets"); appui(X); CHECK(jusqua(RT_OK, 20) && (ui_drapeaux() & 1) && !cfg.going, "derniers trajets : apercu");
+    suit = 1; gkmh = 40; for (int i = 0; i < 90 && !cfg.going; i++) attend(.1f); CHECK(cfg.going && !(ui_drapeaux() & 1), "la voiture roule : le guidage part tout seul"); attend(.2f); photo("16b_cest_parti"); gkmh = suit = 0; attend(1);
 }
 static void essai2(void) {                                     // on remet le contact : tout doit revenir
     attend(9); CHECK(cfg.odo >= 60000 && cfg.nfav == 1 && cfg.nrec == 1, "reglages relus"); CHECK(jusqua(RT_OK, 20), "trajet repris tout seul vers %s", rt_dest); attend(.3f); photo("17_repris"); CHECK(au_pos() > 0 && !au_paused, "musique reprise");
 }
+static int dans(const char *p, const char *q);
 static void essai3(void) {                                     // ni musique, ni carte, ni satellites, fichier abime : on essaie toutes les touches
     static const int t[] = {UP, DOWN, LEFT, RIGHT, X, O, SQ, TRI, R1, L1, PSP_CTRL_SELECT, PSP_CTRL_START}; attend(9); srand(7);
+    if (!strcmp(root, "vide")) CHECK(dans("/PSP/GAME/PROBE/rapport.txt", "Reglages illisibles : remis a zero") && dans("/PSP/GAME/PROBE/rapport.txt", "abime.pmp : ce n'est pas une carte PROBE"), "carte memoire abimee : note dans le rapport");
     for (int i = 0; i < 1500; i++) { btn = t[rand() % 12]; stickx = rand() % 20 ? 128 : rand() % 256; attend(.034f); btn = 0; attend(.034f); if (i % 300 == 299) power ^= 1; if (cfg.gps != 1 && rand() % 9 == 0) gfix ^= 1; }
     CHECK(1, "1500 touches au hasard sans plantage");
 }
@@ -160,7 +167,7 @@ static int viole(void) {                                       // l'itineraire a
     return n;
 }
 static void essai4(void) {                                     // musique, voix, interdictions, etapes, journal, habillages
-    attend(10); cfg.ecran = 0; cfg.fondu = 4; cfg.autooff = 0; rt_stop(); cfg.going = 0; attend(.3f);
+    attend(10); cfg.ecran = 0; cfg.aide = 0; cfg.fondu = 4; cfg.autooff = 0; rt_stop(); cfg.going = 0; attend(.3f);
     // bibliotheque
     for (int i = 0; i < 100 && !lib_done; i++) attend(.1f); CHECK(lib_done && existe("/PSP/GAME/PROBE/titres.idx"), "titres indexes"); int l[32], n = lib_list(0, l);
     CHECK(nlists == 1 && n == 2 && strstr(tracks[l[0]].path, "02 faible") && strstr(tracks[l[1]].path, "pochette"), "liste M3U venue d'un PC : %d morceaux", n);
@@ -185,7 +192,7 @@ static void essai4(void) {                                     // musique, voix,
     CHECK(faits > 25 && !avec && sans, "%d trajets : %d en infraction avant, %d maintenant", faits, sans, avec);
     Node *d = &map_nodes[map_nnodes / 5]; float lg[2], tp[2]; for (int m = 0; m < 2; m++) { cfg.route = m; rt_go(d->x, d->y, "t"); attend(.1f); jusqua(RT_OK, 10); lg[m] = rt_total; tp[m] = rt_secs; } cfg.route = 0; CHECK(lg[1] <= lg[0] + 1 && tp[1] >= tp[0] - 1, "rapide %d m %d s, court %d m %d s", (int)lg[0], (int)tp[0], (int)lg[1], (int)tp[1]); rt_stop();
     // etapes
-    appui(R1); appui(R1); attend(.5f); appui(TRI); photo("24_menu"); for (int i = 0; i < 4; i++) appui(DOWN); appui(X); attend(.2f); photo("25_parkings"); appui(X); CHECK(jusqua(RT_OK, 15) && cfg.going, "parking choisi : %s", cfg.dest.name); attend(3);
+    appui(R1); appui(R1); attend(.5f); appui(TRI); photo("24_menu"); for (int i = 0; i < 4; i++) appui(DOWN); appui(X); attend(.2f); photo("25_parkings"); appui(X); jusqua(RT_OK, 15); appui(X); CHECK(rt_state == RT_OK && cfg.going, "parking choisi : %s", cfg.dest.name); attend(3);
     appui(TRI); appui(DOWN); appui(DOWN); appui(X); appui(X); attend(.2f); photo("26_etape"); appui(X); CHECK(jusqua(RT_OK, 15) && cfg.nstep == 1, "etape ajoutee : %s", cfg.step[0].name); appui(TRI); for (int i = 0; i < 6; i++) appui(DOWN); appui(X); photo("27_etapes"); appui(O); appui(O);
     int j0 = ntrips, jm = ntrips ? trips[0].m : 0; suit = 1; gkmh = 60; for (int i = 0; i < 4000 && cfg.nstep; i++) { attend(.1f); if (i == 80) photo("28_voix"); } CHECK(!cfg.nstep && cfg.going, "etape atteinte, on continue"); CHECK(jusqua(RT_ARRIVED, 400), "arrivee finale"); suit = 0; gkmh = 0; attend(10);
     CHECK(ntrips >= 1 && (ntrips > j0 || trips[0].m > jm) && trips[0].m > 1000, "journal : %d trajets, le dernier fait %d m en %d s", ntrips, trips[0].m, trips[0].s); jr_save(1); CHECK(existe("/PSP/GAME/PROBE/journal.csv"), "journal pour tableur"); int y, m, dd; jr_date(jr_now(), &y, &m, &dd); CHECK(y == 2026 && m == 6 && dd == 15, "dates : %d/%d/%d", dd, m, y);
@@ -196,7 +203,7 @@ static void essai4(void) {                                     // musique, voix,
 }
 static void poser(int x, int y) { double a, b; world_to_ll(x, y, &a, &b); glat = a; glon = b; }
 static void essai5(void) {                                     // trace, zones, pause, paroles, reprise, ecoutes, decors
-    attend(9); cfg.ecran = 0; cfg.autooff = 0; cfg.fondu = 0; cfg.night = 0; cfg.meteo = 0; cfg.scene = 0; cfg.facade = 0; cfg.loud = 0; rt_stop(); cfg.going = 0; suit = 0; gkmh = 0; au_paused = 0; attend(.5f);
+    attend(9); cfg.ecran = 0; cfg.aide = 0; cfg.autooff = 0; cfg.fondu = 0; cfg.night = 0; cfg.meteo = 0; cfg.scene = 0; cfg.facade = 0; cfg.loud = 0; rt_stop(); cfg.going = 0; suit = 0; gkmh = 0; au_paused = 0; attend(.5f);
     int a = -1, b = -1, ms, l[60]; for (int i = 0; i < ntracks; i++) { if (strstr(tracks[i].path, "MUSIC/Essai MP3/01 fort")) a = i; if (strstr(tracks[i].path, "pochette")) b = i; }
     // paroles
     lib_queue("D", a); cfg.repeat = 2; au_play(a, 0); attend(1); CHECK(lrc_n == 6, "paroles : %d lignes", lrc_n); au_seek(9000); attend(1.5f); CHECK(!strncmp(lrc_txt(lrc_at(au_pos())), "Deuxi\xe8me ligne", 14), "ligne en cours : %s", lrc_txt(lrc_at(au_pos())));
@@ -226,9 +233,8 @@ static void essai5(void) {                                     // trace, zones, 
 }
 static int dans(const char *p, const char *q) { static char b[8192]; FILE *f = fopen(path(p), "rb"); if (!f) return 0; int n = fread(b, 1, sizeof b - 1, f); b[n] = 0; fclose(f); return strstr(b, q) != 0; }
 static int couleurs(int y0, int y1) { int f = frames, n = 0; while (frames == f) usleep(100); char vu[256] = {0}; for (int y = y0; y < y1; y++) for (int x = 0; x < 240; x++) vu[tex[y * 256 + x]] = 1; for (int i = 0; i < 256; i++) n += vu[i]; return n; }
-int ui_etat(int *r); int ui_eco(void);
 static void essai7(void) {                                     // visualiseurs, mix, diagnostic GPS, gros affichage
-    static const char *rap = "/PSP/GAME/PROBE/diagnostic.txt"; char c[40]; attend(9); cfg.ecran = 0; cfg.autooff = 0; cfg.fondu = 0; cfg.night = 0; cfg.meteo = 0; cfg.facade = 0; cfg.gros = 0; cfg.paroles = 1; rt_stop(); cfg.going = 0; suit = 0; gkmh = 0; au_paused = 0; attend(.5f);
+    static const char *rap = "/PSP/GAME/PROBE/diagnostic.txt"; char c[40]; attend(9); cfg.ecran = 0; cfg.aide = 0; cfg.autooff = 0; cfg.fondu = 0; cfg.night = 0; cfg.meteo = 0; cfg.facade = 0; cfg.gros = 0; cfg.paroles = 1; rt_stop(); cfg.going = 0; suit = 0; gkmh = 0; au_paused = 0; attend(.5f);
     int a = 0; for (int i = 0; i < ntracks; i++) if (strstr(tracks[i].path, "MUSIC/Essai MP3/01 fort")) a = i;
     // visualiseurs
     lib_queue("D", a); cfg.repeat = 2; au_play(a, 0); cfg.scene = 4; attend(.5f);
@@ -241,7 +247,7 @@ static void essai7(void) {                                     // visualiseurs, 
     cfg.repeat = 1; appui(R1); appui(DOWN); appui(DOWN); appui(DOWN); attend(.2f); photo("74_disques"); appui(X); attend(.3f); photo("75_mix"); appui(O); appui(SQ); attend(.8f); int q; au_qpos(&q); lib_mix(l); CHECK(cfg.queue[0] == 'M' && q == ntracks && au_index == l[0], "carre : nouveau mix en lecture (%d morceaux)", q); photo("76_mix_k7");
     tracks[3].plays = 7; lib_play(3); lib_save(); CHECK(tracks[3].vu == auj || tracks[3].vu == jr_now(), "date de la derniere ecoute notee"); attend(4);
     // diagnostic : pilote refuse, module absent, puis dehors sous les satellites
-    for (int i = 0; i < 4; i++) appui(R1); int lig = 0; usb_err = 0x80243007; gfix = 0; gsat = 0; cfg.gps = 2; appui(TRI); appui(TRI); appui(DOWN); for (int i = 0; i < 4 && !diag_on; i++) { lig++; appui(X); }
+    for (int i = 0; i < 4; i++) appui(R1); int lig = 0; usb_err = 0x80243007; gfix = 0; gsat = 0; cfg.gps = 2; for (int i = 0; i < 3; i++) appui(TRI); for (int i = 0; i < 8; i++) appui(DOWN); for (int i = 0; i < 4 && !diag_on; i++) { lig++; appui(X); }
     CHECK(diag_on, "ecran de diagnostic ouvert"); attend(1.5f); photo("77_diag_echec"); CHECK(diag_phase() == DG_ERREUR && dans(rap, "ECHEC  80243007") && dans(rap, "PILOTE GPS") && dans(rap, "firmware 6.61"), "pilote refuse : code dans le rapport");
     usb_err = 0; usb_etat = 0; appui(X); attend(1.5f); photo("78_diag_absent"); CHECK(diag_phase() == DG_ABSENT && cfg.gps == 2, "module absent"); usb_etat = PSP_USBGPS_STATE_WORKING; attend(1.5f); CHECK(diag_phase() == DG_CIEL, "module branche pendant le test"); gsat = 6; attend(3); photo("79_diag_ciel"); CHECK(diag_phase() == DG_FAIBLE, "satellites sans position");
     gsat = 9; gfix = 1; attend(1.5f); photo("80_diag_ok"); CHECK(diag_phase() == DG_OK && dans(rap, "position trouvee") && !dans(rap, "51.5"), "position trouvee, mais pas ecrite"); usb_etat = 0; attend(1); CHECK(dans(rap, "PSP-290 perdu"), "debranchement note"); usb_etat = PSP_USBGPS_STATE_WORKING;
@@ -269,7 +275,7 @@ static void essai7(void) {                                     // visualiseurs, 
     int s0 = sleeps; appui(DOWN); appui(X); attend(1); photo("104_contact"); attend(11); CHECK(sleeps == s0, "contact coupe pour du faux : pas de mise en veille");
     appui(DOWN); appui(DOWN); appui(X); attend(3); photo("105_intro"); attend(7); CHECK(ui_etat(&r) == 4 && r % 10 == 0, "lancement rejoue, retour aux reglages"); attend(.5f); photo("106_apres_intro");
     // message d'accueil : clavier, A puis B, puis la touche >
-    for (int i = 0; i < 5 && (ui_etat(&r), r / 10 % 100 != 0); i++) appui(TRI); appui(UP); appui(X); appui(X); appui(RIGHT); appui(X); appui(UP); appui(LEFT); appui(LEFT); attend(.1f); photo("107_prenom"); appui(X); attend(.2f);
+    for (int i = 0; i < 5 && (ui_etat(&r), r / 10 % 100 != 0); i++) appui(TRI); appui(UP); appui(UP); appui(X); appui(X); appui(RIGHT); appui(X); appui(UP); appui(LEFT); appui(LEFT); attend(.1f); photo("107_prenom"); appui(X); attend(.2f);
     CHECK(!strcmp(cfg.prenom, "AB"), "prenom enregistre : %s", cfg.prenom); photo("108_prenom_ok");
     // mode eco
     cfg.eco = 2; attend(1.5f); photo("109_eco"); CHECK(ui_eco(), "mode eco toujours"); cfg.eco = 1; attend(1.2f); CHECK(!ui_eco(), "mode eco auto : batterie a 80 %%, pas actif"); cfg.eco = 0;
@@ -281,15 +287,104 @@ static void essai7(void) {                                     // visualiseurs, 
     { FILE *f; sceIoMkdir("ms0:/PSP/GAME/PROBE/lieux", 0777); f = fopen(path("ms0:/PSP/GAME/PROBE/lieux/pc.gpx"), "wb"); fputs("<?xml version=\"1.0\"?><gpx>\n<wpt lat=\"51.5138\" lon=\"-0.0984\"><name>Saint Paul &amp; caf\xc3\xa9</name></wpt>\n<wpt lon=\"-0.1246\" lat=\"51.5007\">\n <name><![CDATA[Big Ben]]></name></wpt></gpx>", f); fclose(f); }
     for (int i = 0; i < 6 && ui_etat(0) != 2; i++) appui(R1); attend(.5f); appui(TRI); appui(UP); appui(UP); appui(X); attend(.2f); photo("112_lieux"); appui(X); attend(.3f); CHECK(!strcmp(cfg.dest.name, "Big Ben"), "lieu importe le plus proche : %s", cfg.dest.name); rt_stop(); cfg.going = 0;
 }
+// essai 8 : chaos, pour chasser les plantages (graine dans GRAINE, nombre d'actions dans ACTIONS)
+static void essai8(void) {
+    static const int t[] = {UP, DOWN, LEFT, RIGHT, X, O, SQ, TRI, R1, L1, PSP_CTRL_SELECT, PSP_CTRL_START};
+    int graine = getenv("GRAINE") ? atoi(getenv("GRAINE")) : 8, n = getenv("ACTIONS") ? atoi(getenv("ACTIONS")) : 3000; attend(9); srand(graine);
+    for (int i = 0; i < n; i++) {
+        int a = rand() % 100;
+        if (a < 55) { btn = t[rand() % 12]; attend(rand() % 4 ? .04f : .3f + rand() % 100 / 60.f); btn = 0; attend(.04f); }            // appui court ou long
+        else if (a < 65) { btn = t[rand() % 12] | t[rand() % 12]; attend(.06f); btn = 0; attend(.04f); }                              // deux touches
+        else if (a < 70) { btn = L1 | R1; attend(.05f + rand() % 10 / 100.f); btn = 0; attend(.05f); }                                 // menu rapide
+        else if (a < 76) { stickx = rand() % 256; sticky = rand() % 256; attend(.1f + rand() % 60 / 60.f); stickx = sticky = 128; }
+        else if (a < 79) { power ^= 1; attend(rand() % 3 ? .2f : 2); }
+        else if (a < 83) { gfix = rand() % 4 != 0; gsat = rand() % 12; }
+        else if (a < 87) { gkmh = rand() % 4 ? rand() % 130 : 0; gcap = rand() % 360; suit = rand() % 3 != 0; }
+        else if (a < 89) { usb_etat = rand() % 5 ? PSP_USBGPS_STATE_WORKING : 0; }
+        else if (a < 91 && map_ok && map_nnodes) { Node *d = &map_nodes[rand() % map_nnodes]; rt_go(d->x, d->y, "Hasard"); }
+        else attend(rand() % 120 / 60.f);
+        if (i % 500 == 499) { int r, e = ui_etat(&r); printf("  %d actions, ecran %d, morceau %d, trajet %d\n", i + 1, e, au_index, rt_state); fflush(stdout); }
+    }
+    usb_etat = PSP_USBGPS_STATE_WORKING; power = 1; gfix = 1; btn = 0; attend(2);
+    int r, e = ui_etat(&r); CHECK(e >= 0 && e < 5 && au_index >= -1 && au_index < (ntracks > 0 ? ntracks : 1), "%d actions au hasard (graine %d) sans plantage", n, graine);
+}
+// ---------- essai 9 : copies de secours, rapport, ecran de depart, aide, voix, batterie, usine, attente du GPS, trajet simule, carte abimee ----------
+static unsigned fnv(const unsigned char *p, int n) { unsigned h = 2166136261u; while (n-- > 0) h = (h ^ *p++) * 16777619u; return h; }
+static void ecrit(const char *p, const void *b, int n) { FILE *f = fopen(path(p), "wb"); if (f) { fwrite(b, 1, n, f); fclose(f); } }
+static char *lit(const char *p, int *n) { FILE *f = fopen(path(p), "rb"); if (!f) return 0; fseek(f, 0, SEEK_END); *n = ftell(f); fseek(f, 0, SEEK_SET); char *b = malloc(*n + 1); if (fread(b, 1, *n, f) != (size_t)*n) *n = 0; fclose(f); return b; }
+static void ecrit_cfg(const char *p, const Config *c) { int n = sizeof *c; char *b = malloc(n + 12); unsigned s = fnv((const void *)c, n); memcpy(b, &(int){0x50524232}, 4); memcpy(b + 4, &n, 4); memcpy(b + 8, c, n); memcpy(b + 8 + n, &s, 4); ecrit(p, b, n + 12); free(b); }
+static int disque(Config *c) {                                 // probe.cfg tel qu'il est sur la carte memoire, s'il est sain
+    int n, ok; char *b = lit("/PSP/GAME/PROBE/probe.cfg", &n); if (!b) return 0; unsigned s;
+    ok = n == (int)sizeof *c + 12 && *(int *)b == 0x50524232 && (memcpy(&s, b + 8 + sizeof *c, 4), s == fnv((unsigned char *)b + 8, sizeof *c)); if (ok) memcpy(c, b + 8, sizeof *c); free(b); return ok;
+}
+static int encre(int x0, int y0, int x1, int y1) { int f = frames, n = 0; while (frames == f) usleep(100); for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { const unsigned char *c = (void *)&clut[tex[y * 256 + x]]; n += c[0] + c[1] + c[2] > 480; } return n; }   // texte clair dans un rectangle
+static int notes9;
+static void prepare9(void) {
+    const char *d = "/PSP/GAME/PROBE/"; char p[200]; int n;
+    for (int i = 0; i < 4; i++) { snprintf(p, sizeof p, "%s%s", d, (const char *[]){"probe.cfg", "probe.tmp", "probe.bak", "rapport.txt"}[i]); unlink(path(p)); }
+    cfg_load(); cfg.depart = 2; cfg.aide = 2; cfg.gps = 1; cfg.autooff = 0; cfg.ecran = 0; cfg.theme = 2; cfg.car = 3; cfg.voixvol = 4; cfg.eq = 5; cfg.odo = 1234; strcpy(cfg.map, "DEMO_LONDRES.pmp");
+    cfg.nfav = 1; ll_to_world(51.5138, -0.0984, &cfg.fav[0].x, &cfg.fav[0].y); strcpy(cfg.fav[0].name, "Saint Paul");
+    ecrit_cfg("/PSP/GAME/PROBE/probe.bak", &cfg); memset(&cfg, 0, sizeof cfg);
+    char z[1500]; memset(z, 0x5a, sizeof z); ecrit("/PSP/GAME/PROBE/probe.cfg", z, sizeof z);                       // reglages abimes
+    char *b = lit("/PSP/GAME/PROBE/notes.dat", &n); notes9 = 0;                                                        // notes : la copie de secours est saine, le fichier non
+    if (b && n >= 4) { for (int i = 1; i + 2 <= n / 4; i += 2) notes9 += ((int *)b)[i + 1] > 0; ecrit("/PSP/GAME/PROBE/notes.dat.bak", b, n); } free(b); ecrit("/PSP/GAME/PROBE/notes.dat", z, 64);
+    b = lit("/PSP/GAME/PROBE/maps/DEMO_LONDRES.pmp", &n);                                                              // carte : un morceau sur trois abime
+    if (b && n > 100) { unsigned *h = (unsigned *)b, nt = h[2], oi = h[3]; for (unsigned i = 0; i < nt && oi + i * 12 + 12 <= (unsigned)n; i += 3) { unsigned *t = (unsigned *)(b + oi + i * 12), o = t[1], sz = t[2]; if (o + 72 <= (unsigned)n && sz >= 72) memset(b + o + 4, 0xee, 68); } ecrit("/PSP/GAME/PROBE/maps/TUILES.pmp", b, n); }
+    free(b);
+}
+static void essai9(void) {
+    static const char *rap = "/PSP/GAME/PROBE/rapport.txt"; Config c; int r; attend(9);
+    // reglages et notes abimes : les copies de secours servent, le rapport le dit, et probe.cfg est refait tout de suite
+    CHECK(cfg.depart == 2 && cfg.odo == 1234 && cfg.theme == 2 && ui_etat(0) == 3, "reglages abimes : copie de secours relue, on demarre sur le tableau de bord");
+    CHECK(dans(rap, "Reglages abimes : repris de la copie de secours") && disque(&c) && c.odo == 1234, "probe.cfg refait, et note dans le rapport");
+    int nn = 0; for (int i = 0; i < ntracks; i++) nn += tracks[i].note > 0; CHECK(nn == notes9 && dans(rap, "notes.dat abime : repris de la copie de secours") && !dans(rap, "notes.dat illisible"), "notes reprises de la copie de secours : %d", nn);
+    // aide des touches : en arrivant sur un ecran, une touche la cache
+    for (int k = 0; k < 5; k++) { appui(R1); attend(.6f); char n[32]; sprintf(n, "120_aide%d", ui_etat(0)); CHECK(ui_drapeaux() & 2, "aide des touches sur l'ecran %d", ui_etat(0)); photo(n); }
+    appui(UP); CHECK(!(ui_drapeaux() & 2), "une touche cache l'aide"); cfg.aide = 0;
+    // rapport : dans les reglages, rubrique PLUS
+    for (int i = 0; i < 6 && ui_etat(0) != 4; i++) appui(R1); for (int i = 0; i < 5 && (ui_etat(&r), r / 10 % 100 != 3); i++) appui(TRI);
+    appui(UP); appui(UP); appui(X); attend(.3f); photo("121_rapport"); attend(.3f); CHECK((ui_drapeaux() & 8) && encre(100, 32, 230, 38) > 40, "rapport de problemes ouvert, messages lisibles (%d)", encre(100, 32, 230, 38)); appui(SQ); attend(.3f); CHECK(!existe(rap), "carre : rapport efface"); photo("122_rapport_vide"); appui(O); attend(.2f); CHECK(!(ui_drapeaux() & 8), "O : retour aux reglages");
+    // batterie de la PSP a 8 % sans chargeur : une alerte, et tout est ecrit
+    cfg.conso = 123; pile = 8; power = 0; attend(2.5f); CHECK((ui_drapeaux() & 16) && disque(&c) && c.conso == 123, "batterie a 8 %% : alerte, reglages ecrits"); photo("123_batterie");
+    power = 1; attend(2.5f); CHECK(!(ui_drapeaux() & 16), "chargeur branche : fin de l'alerte"); pile = 80;
+    // reglages d'usine : il faut confirmer ; lieux et compteurs restent
+    appui(DOWN); appui(X); attend(.1f); photo("124_usine"); CHECK(cfg.theme == 2, "usine : X une fois ne suffit pas"); appui(X); attend(.3f);
+    CHECK(!cfg.theme && !cfg.car && cfg.eq == 0 && cfg.voixvol == 2 && !cfg.depart && cfg.nfav == 1 && cfg.odo >= 1234 && cfg.conso == 123, "reglages d'usine : lieux, compteur et consommation gardes");
+    CHECK(disque(&c) && !c.theme && c.nfav == 1, "reglages d'usine enregistres"); cfg.autooff = 0; cfg.ecran = 0; cfg.aide = 0;
+    // volume de la voix
+    au_paused = 1; attend(.5f); double v[2]; for (int k = 0; k < 2; k++) { cfg.voixvol = k * 4; au_say(V_200, V_DROITE); attend(.4f); v[k] = niveau(1.2f); attend(3); }
+    CHECK(v[0] > 50 && v[1] > v[0] * 3, "volume de la voix : tres bas %d, tres fort %d", (int)v[0], (int)v[1]); cfg.voixvol = 2; au_paused = 0;
+    // destination choisie sans position : le calcul part avec le GPS, puis l'apercu
+    for (int i = 0; i < 6 && ui_etat(0) != 2; i++) appui(R1); glat = 51.5079; glon = -0.1281; gfix = 0; gps_stop(); gps_start(); attend(1.5f);
+    appui(TRI); appui(DOWN); appui(DOWN); appui(X); appui(X); attend(.3f); CHECK((ui_drapeaux() & 4) && cfg.going && rt_state == RT_NONE, "sans position : le calcul attend le GPS"); photo("125_attente_gps");
+    appui(O); attend(.1f); appui(X); attend(.2f); CHECK(!cfg.going && !(ui_drapeaux() & 4), "O puis X : attente annulee");
+    appui(TRI); appui(DOWN); appui(DOWN); appui(X); appui(X); attend(.3f); gfix = 1; for (int i = 0; i < 60 && rt_state != RT_OK; i++) attend(.1f); attend(.5f);
+    CHECK(rt_state == RT_OK && (ui_drapeaux() & 1) && !(ui_drapeaux() & 4) && !cfg.going, "position trouvee : apercu du trajet"); photo("126_apercu_gps");
+    appui(O); attend(.2f); CHECK(rt_state == RT_NONE && !cfg.going && !(ui_drapeaux() & 1), "O : trajet abandonne");
+    // trajet simule depuis la DEMO : la source GPS revient, et elle n'est jamais enregistree
+    for (int i = 0; i < 6 && ui_etat(0) != 4; i++) appui(R1); for (int i = 0; i < 5 && (ui_etat(&r), r / 10 % 100 != 4); i++) appui(TRI);
+    appui(DOWN); appui(X); for (int i = 0; i < 80 && !(rt_state == RT_OK && ui_drapeaux() & 1); i++) attend(.1f); attend(.5f);
+    CHECK(cfg.gps == 2 && ui_etat(0) == 2 && rt_state == RT_OK && (ui_drapeaux() & 1), "trajet simule : apercu"); photo("127_simule_apercu");
+    appui(X); attend(4); CHECK(cfg.going && disque(&c) && c.gps == 1 && !c.going, "trajet simule en route : la carte memoire garde le vrai GPS"); photo("128_simule");
+    appui(O); attend(.1f); appui(X); attend(1); CHECK(cfg.gps == 1 && !cfg.going && rt_state == RT_NONE, "fin du trajet simule : le GPS reprend sa source"); attend(1);
+    // carte dont un morceau sur trois est abime : on la lit quand meme
+    for (int i = 0; i < 6 && ui_etat(0) != 4; i++) appui(R1); for (int i = 0; i < 5 && (ui_etat(&r), r / 10 % 100 != 2); i++) appui(TRI); appui(DOWN);
+    for (int i = 0; i < 3 && strcmp(cfg.map, "TUILES.pmp"); i++) { appui(RIGHT); attend(.5f); }
+    CHECK(!strcmp(cfg.map, "TUILES.pmp") && map_ok, "carte abimee ouverte");
+    for (int i = 0; i < 6 && ui_etat(0) != 2; i++) appui(R1); attend(2); stickx = 255; attend(1.5f); stickx = 128; sticky = 0; attend(1.5f); sticky = 128; attend(.5f); photo("129_carte_abimee");
+    CHECK(dans(rap, "Carte TUILES.pmp abimee : un morceau est ignore"), "morceaux abimes ignores et notes");
+    for (int i = 0; i < 6 && ui_etat(0) != 4; i++) appui(R1); for (int i = 0; i < 3 && strcmp(cfg.map, "DEMO_LONDRES.pmp"); i++) { appui(RIGHT); attend(.5f); }
+    CHECK(!strcmp(cfg.map, "DEMO_LONDRES.pmp") && map_nnodes > 0, "retour a la bonne carte");
+}
 #include "film.h"
-static void *scenario(void *a) { (depart == 7 ? essai7 : depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
+static void *scenario(void *a) { (depart == 9 ? essai9 : depart == 8 ? essai8 : depart == 7 ? essai7 : depart == 6 ? essai6 : depart == 5 ? essai5 : depart == 1 ? essai1 : depart == 2 ? essai2 : depart == 4 ? essai4 : essai3)(); cbs[0](0, 0, 0); return 0; }
 
 static void ancien(void) {                                     // fichier ecrit par la version precedente (936 octets, sans les ajouts)
     Config c; memset(&c, 0, sizeof c); c.theme = 1; c.repeat = 1; c.autoplay = 1; c.gps = 1; c.mode7 = 1; c.alert = 1; c.beep = 1; c.zoom = 2; c.odo = 60000; c.nfav = 1;
     ll_to_world(51.5138, -0.0984, &c.fav[0].x, &c.fav[0].y); strcpy(c.fav[0].name, "Saint Paul"); int m = 0x50524231, sz = offsetof(Config, odom); FILE *f = fopen(path("/PSP/GAME/PROBE/probe.cfg"), "wb"); fwrite(&m, 4, 1, f); fwrite(&sz, 4, 1, f); fwrite(&c, sz, 1, f); fclose(f);
 }
 int main(int argc, char **argv) {
-    char *av[2] = {"ms0:/PSP/GAME/PROBE/EBOOT.PBP", 0}; pthread_t t; depart = atoi(argv[1]); snprintf(root, sizeof root, "%s", argv[2]); if (depart == 1) ancien();
+    char *av[2] = {"ms0:/PSP/GAME/PROBE/EBOOT.PBP", 0}; pthread_t t; depart = atoi(argv[1]); snprintf(root, sizeof root, "%s", argv[2]); if (depart == 1) ancien(); if (depart == 9) prepare9();
     if (depart == 3) gfix = 0;
     if (depart == 6) { film = popen(getenv("FILM"), "w"); pcm = open("film.pcm", O_RDWR | O_CREAT | O_TRUNC, 0666); }
     pthread_create(&t, 0, scenario, 0); psp_main(1, av); pthread_join(t, 0); printf("essai %d : %d / %d\n", depart, total - bad, total); fflush(stdout); if (film) pclose(film); _exit(bad != 0);

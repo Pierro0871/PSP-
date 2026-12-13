@@ -9,7 +9,16 @@ int  mf_read(MFile *f, void *buf, int n);     // rouvre le fichier apres une vei
 int  mf_seek(MFile *f, int pos);
 void mf_close(MFile *f);
 
-int  file_put(const char *name, const void *b, int n);   // ecrit dans le dossier de l'appli, jamais a moitie
+int  file_put(const char *name, const void *b, int n);   // ecrit dans le dossier de l'appli, jamais a moitie ; l'ancien devient name.bak
+char *file_get(const char *name, int *len);              // le fichier, ou sa copie de secours s'il manque
+char *file_get_ok(const char *name, int *len, unsigned int m1, unsigned int m2);   // idem, s'il commence par l'une des deux marques
+
+// ---------- rapport de problemes : rapport.txt dans le dossier de l'appli ----------
+void rapport(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // depuis n'importe quel fil
+void rapport_ecris(void);                                // boucle principale
+int  rapport_lis(char l[][100], int max);                 // dernieres lignes, la plus recente d'abord
+void rapport_efface(void);
+extern int rapport_n;                                    // soucis notes depuis le demarrage
 
 // ---------- reglages ----------
 typedef struct { int x, y; char name[48]; } Place;
@@ -40,11 +49,16 @@ typedef struct {
     int gros;                    // gros affichage : 0 non, 1 en roulant, 2 toujours
     char prenom[24];             // message d'accueil
     int eco;                     // mode eco : 0 non, 1 batterie faible, 2 toujours
+    int depart, dernier;         // ecran au demarrage : 0 K7, 1 carte, 2 bord, 3 le dernier ; dernier ecran vu (0 K7, 1 disques, 2 carte, 3 bord)
+    int aide, jours, jour;       // aide des touches : 0 non, 1 les 5 premiers jours, 2 toujours ; jours d'utilisation, dernier jour compte
+    int voixvol;                 // volume de la voix : 0 tres bas a 4 tres fort, 2 normal
 } Config;
 extern Config cfg;
 extern char app_dir[256];
 void cfg_load(void);
 void cfg_save(void);
+void cfg_usine(void);                          // reglages d'usine : garde lieux, compteurs, musique et trajet
+extern void (*cfg_filtre)(Config *c);          // retouche la copie enregistree (demo en cours)
 
 // ---------- bibliotheque ----------
 #define MAXT 5000
@@ -191,6 +205,7 @@ extern RPoint *rt_pts; extern int rt_n; extern Maneuver *rt_mv; extern int rt_nm
 extern volatile int rt_redo;                   // on est sorti du trajet : +1 a chaque recalcul
 extern float rt_done; extern float rt_total, rt_secs; extern int rt_seg;
 extern char rt_dest[48]; extern int rt_dx, rt_dy;
+extern int ui_apercu;                          // trajet calcule mais pas encore parti : la demo attend
 void rt_init(void);
 void rt_go(int x, int y, const char *name);
 void rt_stop(void);

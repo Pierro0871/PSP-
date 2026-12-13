@@ -19,7 +19,7 @@ const char *diag_avis(int l) {
         {"PSP-290 RECONNU, AUCUN SATELLITE POUR L'INSTANT", "METS-TOI DEHORS, A L'ARRET, ET ATTENDS"}, {"SATELLITES RECUS, POSITION PAS ENCORE CALCULEE", "LA PREMIERE FOIS, COMPTE PLUSIEURS MINUTES"}, {"TOUT FONCTIONNE", "LE GPS EST PRET POUR LA ROUTE"}};
     return a[diag_phase()][l];
 }
-static void rapport(void) {
+static void diag_ecris(void) {
     char *b = malloc(6000); if (!b) return; int k, v = sceKernelDevkitVersion(); ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
     k = sprintf(b, "PROBE - DIAGNOSTIC DU GPS PSP-290\r\n%02d/%02d/%d %02d:%02d, firmware %d.%d%d\r\n\r\nRESULTAT : %s\r\n           %s\r\n\r\nETAPES (essai %d)\r\n", d.day, d.month, d.year, d.hour, d.minute, v >> 24, v >> 16 & 255, v >> 8 & 255, diag_avis(0), diag_avis(1), diag.essais);
     for (int i = 0; i < NETAPE; i++) {
@@ -33,7 +33,7 @@ static void rapport(void) {
 void diag_open(void) {
     gps_stop(); diag_on = 1; njl = vu = err = lect = loin = 0; ou = 0; diag_err[0] = 0; t0 = sceKernelGetSystemTimeLow(); note("debut du test"); gps_start();
 }
-void diag_close(void) { if (!diag_on) return; rapport(); diag_on = 0; if (cfg.gps != 1) { gps_stop(); gps_start(); } }
+void diag_close(void) { if (!diag_on) return; diag_ecris(); diag_on = 0; if (cfg.gps != 1) { gps_stop(); gps_start(); } }
 void diag_tick(void) {
     if (!diag_on) return;
     int n = njl, st = gps.state; char b[60];
@@ -44,5 +44,5 @@ void diag_tick(void) {
     if (diag.lect < 0 && diag.lect != lect) { lect = diag.lect; snprintf(b, sizeof b, "lecture refusee %08X", lect); note(b); }
     if (diag.satmax > 0 && !(vu & 4)) { vu |= 4; note("premier satellite"); }
     if (st == GPS_FIX && !(vu & 8)) { vu |= 8; diag.t_fix = diag_s(); note("position trouvee"); }
-    if (n != njl) rapport();
+    if (n != njl) diag_ecris();
 }

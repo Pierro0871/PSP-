@@ -23,9 +23,15 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 | Partout | L / R : changer d'écran (l'écran glisse). L et R ensemble : menu rapide (son, guidage, gros affichage, éclairage, décor, aléatoire, écran de nuit). START : lecture / pause. SELECT : écran de nuit, presque éteint (sauf sur K7) |
 | K7 | Gauche / droite : piste (maintenir : avance rapide). Haut / bas : son. Rond : favori. Carré : aléatoire. Triangle : répétition. SELECT : décor (arrière, profil, cassette, plateau tournant, intérieur, oscilloscope, plasma, barres) |
 | DISQUES | Haut / bas, X : ouvrir ou lire, rond : retour. Gauche / droite : lettre précédente ou suivante dans la liste des disques. Triangle : chercher un titre, un artiste ou un album. Carré : lire le disque, ou, une fois le disque ouvert, options du titre (favori, à suivre, note sur 5) |
-| CARTE | Gauche / droite : morceau précédent ou suivant (mini-lecteur en bas à gauche). Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage |
+| CARTE | Gauche / droite : morceau précédent ou suivant (mini-lecteur en bas à gauche). Haut / bas : zoom. Stick : explorer. X : recentrer. Carré : 2D / Mode 7. Triangle : menu GPS. Rond : arrêter le guidage. Avant le départ : X part, rond annule, gauche / droite change de type de trajet |
 | BORD | X : armer le chrono 0-100. Carré : remettre le trajet à zéro. Triangle : page moyenne et carburant, où X deux fois note le plein, puis journal des trajets, où X montre la trace sur la carte |
-| RÉGLAGES | Triangle / carré : rubrique suivante ou précédente (VOITURE, SON, GPS, ROUTE, DÉMO). Haut / bas, gauche / droite : changer |
+| RÉGLAGES | Triangle / carré : rubrique suivante ou précédente (VOITURE, SON, GPS, PLUS, DÉMO). Haut / bas, gauche / droite : changer |
+
+**Aide des touches** : en arrivant sur un écran, deux lignes en bas rappellent les touches. Une touche les cache. Elles s'affichent les cinq premiers jours ; RÉGLAGES → PLUS → Aide des touches : NON, 5 PREMIERS JOURS ou TOUJOURS.
+
+**Écran de départ** : RÉGLAGES → VOITURE → Écran de départ : K7, CARTE, BORD, ou LE DERNIER (celui que tu regardais en coupant le contact).
+
+Les réglages de tous les jours sont dans VOITURE, SON et GPS. Ceux qui servent rarement sont rangés dans PLUS.
 
 ## Musique
 
@@ -42,7 +48,9 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 
 ## GPS
 
-- **Voix** : « Dans deux cents mètres, tournez à droite ». RÉGLAGES → Guidage sonore : VOIX, BIPS ou MUET. La musique baisse pendant les phrases.
+- **Avant de partir** : une fois la destination choisie, la carte montre tout le trajet avec la distance, la durée, l'heure d'arrivée et les kilomètres d'autoroute. X : partir. Gauche / droite : RAPIDE, COURT ou SANS AUTOROUTE. Rond : annuler. Si tu roules déjà (plus de 20 km/h pendant 4 secondes, avec le PSP-290), le guidage part tout seul.
+- **Sans signal** : tu peux choisir la destination avant que le GPS ait trouvé ta position. Le calcul part dès que le signal arrive.
+- **Voix** : « Dans deux cents mètres, tournez à droite ». RÉGLAGES → GPS → Guidage sonore : VOIX, BIPS ou MUET, et Volume de la voix : de TRÈS BAS à TRÈS FORT (un exemple se fait entendre). La musique baisse pendant les phrases.
 - **Bandeau** : distance, sens, nom de la rue et manœuvre d'après. Quand deux virages se suivent de près, la voix enchaîne : « tournez à droite, puis tournez à gauche ».
 - **Zones de danger** : une alerte à l'entrée d'une zone large (600 m de large au moins, 2 km hors agglomération, 4 km sur autoroute). La position exacte des radars n'est ni affichée ni enregistrée dans la carte, car les avertisseurs de radars sont interdits en France. Il faut refaire la carte avec la nouvelle version de l'outil. À couper dans RÉGLAGES.
 - **Diagnostic** : RÉGLAGES → Diagnostic GPS. L'appli relance le PSP-290, montre à quelle étape ça bloque, et écrit `PSP/GAME/PROBE/diagnostic.txt`. Ta position n'y figure pas.
@@ -57,7 +65,7 @@ Formats lus : MP3, FLAC et WAV. Les titres, artistes et pochettes (MP3 et FLAC) 
 RÉGLAGES → rubrique DÉMO, pour tout essayer à l'arrêt. Une touche arrête la démo et remet tes réglages.
 
 - **Visite guidée** : décors, météo, façades, disques, carte, bord, gros affichage, menu rapide et écran de veille, trois secondes chacun.
-- **Trajet simulé** : la source GPS passe en DÉMO et la voiture roule vers un point de la carte. Remets PSP-290 dans GPS ensuite.
+- **Trajet simulé** : la source GPS passe en DÉMO, l'aperçu du trajet s'affiche, puis X fait rouler la voiture vers un point de la carte. À l'arrivée ou à l'arrêt du guidage, le GPS reprend tout seul sa source habituelle (le PSP-290).
 - **Écouter la voix**, **Alertes** (vitesse, zone de danger, pause, plein), **Contact coupé** (compte à rebours de 10 s, sans mise en veille), **Écran de veille**, **Revoir le lancement**.
 
 ## Ambiance
@@ -81,9 +89,17 @@ RÉGLAGES → rubrique DÉMO, pour tout essayer à l'arrêt. Une touche arrête 
 - **Rappel de pause** : la voix propose une pause après deux heures de conduite, puis toutes les demi-heures. Quinze minutes d'arrêt remettent le compteur à zéro.
 - **Trajet repris** : si tu coupes le contact en route, le guidage et la musique reprennent au démarrage suivant. Le menu GPS garde tes six dernières destinations.
 - **Contact coupé** : quand le chargeur ne donne plus de courant, la musique se met en pause et la PSP s'endort au bout de 30 secondes. Une touche annule. Réglable dans RÉGLAGES → Arrêt contact coupé.
-- **Mode éco** : RÉGLAGES → ROUTE. BATTERIE < 30 % (sans chargeur) ou TOUJOURS : processeur ralenti, 30 images par seconde, sans lignes CRT. « ECO » s'affiche en haut.
+- **Mode éco** : RÉGLAGES → PLUS. BATTERIE < 30 % (sans chargeur) ou TOUJOURS : processeur ralenti, 30 images par seconde, sans lignes CRT. « ECO » s'affiche en haut.
+- **Batterie de la PSP** : son niveau s'affiche en haut. À 10 %, sans chargeur, un bip, un message, l'icône clignote, et tout est enregistré tout de suite.
 - **Volume route** : remonte les passages faibles, couverts par le bruit du moteur. À activer dans RÉGLAGES.
 - **Carburant** : l'autonomie est une **estimation**, calculée avec les kilomètres du GPS, ta consommation moyenne et la taille du réservoir (à régler, 9 L/100 et 58 L au départ). Garde un œil sur la vraie jauge.
+
+## Fiable
+
+- **Copies de secours** : à chaque enregistrement, l'ancienne version de chaque fichier est gardée à côté (`probe.bak`, `notes.dat.bak`…). Les fichiers sont d'abord écrits à part, puis mis en place : couper le contact pendant une écriture ne les abîme pas. Si un fichier devient quand même illisible (carte mémoire fatiguée), l'appli reprend sa copie sans rien demander.
+- **Rapport de problèmes** : RÉGLAGES → PLUS → Rapport de problèmes. Les derniers soucis, datés : morceau illisible, carte abîmée, GPS qui ne répond pas, fichier repris de sa copie. Carré efface. Tout est aussi dans `PSP/GAME/PROBE/rapport.txt`, à envoyer si tu signales un problème.
+- **Carte abîmée** : un morceau de carte illisible est sauté, le reste s'affiche. Si le réseau routier est abîmé, la carte reste visible sans guidage.
+- **Réglages d'usine** : RÉGLAGES → PLUS → Réglages d'usine, X deux fois. Les réglages reviennent à zéro, mais tes lieux, favoris, compteurs, consommation, prénom, musique et trajet en cours sont gardés.
 
 ## Faire la carte de ta région
 
@@ -119,7 +135,7 @@ Sans module, RÉGLAGES → Source GPS → DEMO simule une voiture qui roule sur 
 
 Avec [pspdev](https://github.com/pspdev/pspdev) : `make`. Les graphismes se régénèrent avec `python tools/gen_assets.py`.
 
-`make -C test` (sous Linux) fait tourner toute l'appli sur une PSP simulée : musique, itinéraire, coupure de contact, touches au hasard. GitHub le lance à chaque envoi.
+`make -C test` (sous Linux) fait tourner toute l'appli sur une PSP simulée : musique, itinéraire, coupure de contact, fichiers et carte abîmés, batterie faible, touches au hasard. GitHub le lance à chaque envoi. `GRAINE=3 ACTIONS=3000 test/banc 8 dossier` appuie au hasard plus longtemps, sur une copie de `test/racine`.
 
 ## Crédits
 

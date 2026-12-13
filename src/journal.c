@@ -14,9 +14,9 @@ void jr_date(int t, int *y, int *m, int *d) {
     *d = n - (153 * p + 2) / 5 + 1; *m = p < 10 ? p + 3 : p - 9; *y = e * 400 + a + (*m <= 2);
 }
 void jr_load(void) {
-    char p[300]; MFile f; snprintf(p, sizeof p, "%s/journal.dat", app_dir); int h[2]; if (mf_open(&f, p) < 0) return;
-    if (mf_read(&f, h, 8) == 8 && h[0] == JR_MAGIC && h[1] > 0 && h[1] <= MAXTRIP && mf_read(&f, trips, h[1] * sizeof *trips) == h[1] * (int)sizeof *trips) ntrips = h[1];
-    mf_close(&f);
+    int len, h[2]; char *b = file_get_ok("journal.dat", &len, JR_MAGIC, JR_MAGIC); if (!b) return;
+    memcpy(h, b, len >= 8 ? 8 : 4); if (len >= 8 && h[1] > 0 && h[1] <= MAXTRIP && len >= 8 + h[1] * (int)sizeof *trips) { memcpy(trips, b + 8, h[1] * sizeof *trips); ntrips = h[1]; }
+    free(b);
     for (int i = 0; i < ntrips; i++) { Trip *t = &trips[i]; t->a[27] = t->b[27] = 0; if (t->t0 < 0 || t->t0 > 100 * 366 * 1440 || t->t1 < t->t0 || t->m < 0 || t->s < 0) { ntrips = i; break; } }
 }
 void jr_save(int csv) {

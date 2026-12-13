@@ -22,7 +22,7 @@ typedef struct { unsigned int TimeStamp, Buttons; unsigned char Lx, Ly; } SceCtr
 int sceCtrlPeekBufferPositive(SceCtrlData *p, int n); static inline void sceCtrlSetSamplingCycle(int a) {} static inline void sceCtrlSetSamplingMode(int a) {}
 // alimentation
 int scePowerIsPowerOnline(void); int scePowerRequestSuspend(void); int scePowerRegisterCallback(int s, int c); static inline int scePowerIsBatteryExist(void) { return 1; }
-static inline int scePowerGetBatteryLifePercent(void) { return 80; } static inline int scePowerSetClockFrequency(int a, int b, int c) { return 0; } static inline int scePowerTick(int a) { return 0; }
+int scePowerGetBatteryLifePercent(void); static inline int scePowerSetClockFrequency(int a, int b, int c) { return 0; } static inline int scePowerTick(int a) { return 0; }
 // son
 enum { PSP_AUDIO_NEXT_CHANNEL = -1, PSP_AUDIO_FORMAT_STEREO = 0, PSP_AUDIO_VOLUME_MAX = 0x8000 };
 static inline int sceAudioChReserve(int a, int b, int c) { return 0; } static inline int sceAudioChRelease(int c) { return 0; } int sceAudioOutputPannedBlocking(int c, int l, int r, void *b);

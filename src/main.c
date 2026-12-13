@@ -77,8 +77,10 @@ int main(int argc, char **argv) {
         tsave += dt; tlook += dt;
         if (tlook > 20) { tlook = 0; gfx_set_look(cfg.theme, cfg.car, ui_is_night()); }
         if ((au_index != seen && tsave > 4) || tsave > 45) { seen = au_index; tsave = 0; remember(); cfg_save(); jr_save(0); lib_save(); }
+        if (ui_sauver()) { remember(); cfg_save(); jr_save(1); tr_flush(); lib_save(); }          // batterie presque vide
+        rapport_ecris();
     }
-    diag_close(); remember(); cfg_save(); jr_save(1); tr_flush(); lib_save(); au_shutdown(); gps_stop();
+    diag_close(); remember(); cfg_save(); jr_save(1); tr_flush(); lib_save(); au_shutdown(); gps_stop(); rapport_ecris();
     sceKernelExitGame();
     return 0;
 }

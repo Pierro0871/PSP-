@@ -35,23 +35,36 @@ float dist_m(int x0, int y0, int x1, int y1) {
 }
 
 static void drop_cache(void) { for (int i = 0; i < NCACHE; i++) { free(cache[i].d); cache[i].d = 0; } cache_bytes = 0; }
-static void *load(int off, int n) { if (n <= 0 || off + n > mf.size) return 0; void *p = malloc(n); if (p && (mf_seek(&mf, off) < 0 || mf_read(&mf, p, n) != n)) { free(p); p = 0; } return p; }
+static void *load(unsigned int off, unsigned int n) {             // morceau du fichier, 0 s'il deborde ou si la memoire manque
+    if (!n || n > 64000000 || off > (unsigned)mf.size || n > (unsigned)mf.size - off) return 0;
+    void *p = malloc(n); if (!p) { rapport("Memoire pleine en lisant la carte %s", cfg.map); return 0; }
+    if (mf_seek(&mf, off) < 0 || mf_read(&mf, p, n) != (int)n) { free(p); p = 0; } return p;
+}
+#define TROP (1u << 24)                                          // aucun nombre de l'en-tete ne depasse ca
+static unsigned int bad[16]; static int nbad;                    // morceaux abimes : on ne les relit pas a chaque image
 
 int map_open(const char *path) {
-    Hdr h;
+    Hdr h; const char *nom = strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
     if (map_ok) { map_ok = 0; mf_close(&mf); }
     drop_cache(); free(idx); free(map_nodes); free(map_first); free(map_edges); free(map_search); free(map_names); free(map_bans); map_bans = 0; map_nbans = 0; free(map_zones); map_zones = 0; map_nzones = 0;
-    idx = 0; map_nodes = 0; map_first = 0; map_edges = 0; map_search = 0; map_names = 0; map_nnodes = map_nedges = map_nsearch = nidx = 0;
-    if (mf_open(&mf, path) < 0) return -1;
-    if (mf_read(&mf, &h, sizeof h) != sizeof h || h.magic != 0x32504d50 || h.ver != 1) { mf_close(&mf); return -1; }
+    idx = 0; map_nodes = 0; map_first = 0; map_edges = 0; map_search = 0; map_names = 0; map_nnodes = map_nedges = map_nsearch = nidx = 0; nbad = 0;
+    if (mf_open(&mf, path) < 0) { rapport("Carte %s : impossible d'ouvrir le fichier", nom); return -1; }
+    if (mf_read(&mf, &h, sizeof h) != sizeof h || h.magic != 0x32504d50 || h.ver != 1 || h.ntiles >= TROP || h.names >= 64000000) { mf_close(&mf); rapport("Carte %s : ce n'est pas une carte PROBE, ou elle est abimee", nom); return -1; }
     idx = load(h.o_idx, h.ntiles * sizeof *idx); map_names = load(h.o_names, h.names);
-    if (!idx || !map_names) { mf_close(&mf); return -1; }
+    if (!idx || !map_names) { free(idx); free(map_names); idx = 0; map_names = 0; mf_close(&mf); rapport("Carte %s : fichier incomplet", nom); return -1; }
     nidx = h.ntiles; names_size = h.names; map_names[names_size - 1] = 0; map_cx = h.cx; map_cy = h.cy;
-    if ((map_search = load(h.o_search, h.nsearch * sizeof *map_search))) map_nsearch = h.nsearch;
-    map_nodes = load(h.o_nodes, h.nnodes * sizeof *map_nodes); map_first = load(h.o_first, (h.nnodes + 1) * 4); map_edges = load(h.o_edges, h.nedges * sizeof *map_edges);
-    if (map_nodes && map_first && map_edges) { map_nnodes = h.nnodes; map_nedges = h.nedges; }
-    if (map_nnodes && h.nbans > 0 && (map_bans = load(h.o_bans, h.nbans * sizeof *map_bans))) {
-        int ok = 1; for (int i = 0; i < h.nbans; i++) if (map_bans[i].via >= (unsigned)h.nnodes || map_bans[i].from >= (unsigned)h.nnodes) ok = 0;
+    for (int i = 1; i < nidx; i++) if (idx[i].key <= idx[i - 1].key) { nidx = 0; rapport("Carte %s : index abime, carte vide", nom); break; }
+    if (h.nsearch < TROP && (map_search = load(h.o_search, h.nsearch * sizeof *map_search))) {
+        map_nsearch = h.nsearch; for (int i = 0; i < map_nsearch; i++) if (map_search[i].name + 1 >= names_size) { map_nsearch = 0; rapport("Carte %s : adresses abimees, recherche coupee", nom); break; } }
+    if (h.nnodes < TROP && h.nedges < TROP) { map_nodes = load(h.o_nodes, h.nnodes * sizeof *map_nodes); map_first = load(h.o_first, (h.nnodes + 1) * 4); map_edges = load(h.o_edges, h.nedges * sizeof *map_edges); }
+    if (map_nodes && map_first && map_edges) {                  // reseau routier : chaque lien doit tomber sur un carrefour qui existe
+        int ok = map_first[0] == 0 && map_first[h.nnodes] <= h.nedges;
+        for (unsigned int i = 0; ok && i < h.nnodes; i++) if (map_first[i + 1] < map_first[i]) ok = 0;
+        for (unsigned int k = 0; ok && k < h.nedges; k++) if (map_edges[k].to >= h.nnodes || (map_edges[k].name & 0xffffff) >= names_size) ok = 0;
+        if (ok) { map_nnodes = h.nnodes; map_nedges = h.nedges; } else rapport("Carte %s : reseau routier abime, pas de guidage", nom);
+    } else if (h.nnodes) rapport("Carte %s : reseau routier illisible, pas de guidage", nom);
+    if (map_nnodes && h.nbans > 0 && h.nbans < TROP && (map_bans = load(h.o_bans, h.nbans * sizeof *map_bans))) {
+        int ok = 1; for (int i = 0; i < (int)h.nbans; i++) if (map_bans[i].via >= (unsigned)h.nnodes || map_bans[i].from >= (unsigned)h.nnodes || map_bans[i].to >= (unsigned)h.nnodes) ok = 0;
         if (ok) map_nbans = h.nbans; }
     if (h.nzones > 0 && h.nzones < 20000 && (map_zones = load(h.o_zones, h.nzones * sizeof *map_zones))) map_nzones = h.nzones;
     if (!map_nnodes) { free(map_nodes); free(map_first); free(map_edges); map_nodes = 0; map_first = 0; map_edges = 0; }
@@ -74,17 +87,30 @@ void map_list_next(int dir) {
     strcpy(cfg.map, names[cur]); snprintf(p, sizeof p, "%s/maps/%s", app_dir, names[cur]); map_open(p);
 }
 
+static int tile_ok(const unsigned char *d, unsigned int size) {   // chaque trace et chaque point tient dans le morceau, bien aligne
+    if (size < 72) return 0;
+    const unsigned int *off = (const unsigned int *)(d + 4); unsigned int npoi = ((const unsigned short *)d)[1];
+    for (int c = 0; c < 17; c++) if (off[c] < 72 || off[c] > size || off[c] & 3 || (c && off[c] < off[c - 1])) return 0;
+    for (int c = 0; c < 16; c++) for (unsigned int p = off[c]; p < off[c + 1];) {
+        if (off[c + 1] - p < sizeof(Way)) return 0;
+        unsigned int l = sizeof(Way) + ((const Way *)(d + p))->n * 4u; if (l > off[c + 1] - p) return 0; p += l;
+    }
+    return npoi * sizeof(Poi) <= size - off[16];
+}
 static unsigned char *tile(int l, int x, int y, int *loads) {
     unsigned int key = (unsigned)l << 28 | x << 14 | y; int a = 0, b = nidx - 1, f = -1;
     for (int i = 0; i < NCACHE; i++) if (cache[i].d && cache[i].key == key) { cache[i].age = tickn; return cache[i].d; }
     while (a <= b) { int m = (a + b) / 2; if (idx[m].key == key) { f = m; break; } if (idx[m].key < key) a = m + 1; else b = m - 1; }
     if (f < 0 || *loads <= 0) return 0;
+    for (int i = 0; i < nbad; i++) if (bad[i] == key) return 0;
     (*loads)--;
     for (;;) {                                                   // libere la plus ancienne si besoin
         int o = -1, slot = -1;
         for (int i = 0; i < NCACHE; i++) { if (!cache[i].d) slot = i; else if (cache[i].age != tickn && (o < 0 || cache[i].age < cache[o].age)) o = i; }
         if (slot >= 0 && (cache_bytes + (int)idx[f].size < budget || o < 0)) {
-            unsigned char *d = load(idx[f].off, idx[f].size); if (!d) return 0;
+            unsigned char *d = load(idx[f].off, idx[f].size);
+            if (d && !tile_ok(d, idx[f].size)) { free(d); d = 0; rapport("Carte %s abimee : un morceau est ignore", cfg.map); }
+            if (!d) { bad[nbad++ & 15] = key; if (nbad > 16) nbad = 16; return 0; }
             cache[slot].d = d; cache[slot].key = key; cache[slot].age = tickn; cache[slot].size = idx[f].size; cache_bytes += idx[f].size; return d;
         }
         if (o < 0) return 0;
@@ -192,7 +218,7 @@ void map_draw(const View *v, int t) {
             const unsigned int *off = (unsigned int *)(T_[i].d + 4); const unsigned char *p = T_[i].d + off[c], *e = T_[i].d + off[c + 1];
             while (p < e) {
                 const Way *w = (Way *)p; const short *q = (short *)(p + sizeof(Way)); p += sizeof(Way) + w->n * 4;
-                if (w->x1 < T_[i].x0 || w->x0 > T_[i].x1 || w->y1 < T_[i].y0 || w->y0 > T_[i].y1) continue;
+                if (w->n < 2 || w->x1 < T_[i].x0 || w->x0 > T_[i].x1 || w->y1 < T_[i].y0 || w->y0 > T_[i].y1) continue;
                 if (!pass) { fill(q, w->n, T_[i].tx, T_[i].ty, k, col[c]); continue; }
                 float px0, py0, px1, py1, wd = wm[c] / v->mpp; rot(q[0] * k + T_[i].tx, q[1] * k + T_[i].ty, &px0, &py0);
                 for (int j = 1; j < w->n; j++) { rot(q[j * 2] * k + T_[i].tx, q[j * 2 + 1] * k + T_[i].ty, &px1, &py1);

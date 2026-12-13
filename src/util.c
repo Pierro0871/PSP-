@@ -2,6 +2,8 @@
 #include <pspiofilemgr.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdarg.h>
+#include <psprtc.h>
 #include "app.h"
 
 // ---------- fichiers ----------
@@ -60,46 +62,130 @@ void to_latin1(const char *in, char *out, int n) {
 }
 
 // ---------- reglages ----------
+// probe.cfg : marque, taille, reglages, somme de controle. L'ancien fichier devient probe.bak a chaque sauvegarde.
 Config cfg; char app_dir[256] = "ms0:/PSP/GAME/PROBE";
-#define CFG_MAGIC 0x50524231
+#define CFG_MAGIC 0x50524231                                     // ancien format, sans somme de controle
+#define CFG_MAGIC2 0x50524232
+static unsigned int somme(const unsigned char *p, int n) { unsigned int h = 2166136261u; while (n-- > 0) h = (h ^ *p++) * 16777619u; return h; }
 static int cfg_read(const char *name) {
-    char p[300]; snprintf(p, sizeof p, "%s/%s", app_dir, name);
-    int fd = sceIoOpen(p, PSP_O_RDONLY, 0777), m = 0, sz = 0, ok = 0; static Config c;
-    if (fd < 0) return 0;
-    c = cfg;                                                     // un fichier plus ancien est plus court : le reste garde sa valeur par defaut
-    if (sceIoRead(fd, &m, 4) == 4 && m == CFG_MAGIC && sceIoRead(fd, &sz, 4) == 4 && sz >= 900 && sz < 65536) { int n = sz < (int)sizeof c ? sz : (int)sizeof c; ok = sceIoRead(fd, &c, n) == n; }
-    sceIoClose(fd); if (ok) cfg = c;
-    return ok;
+    char p[300]; int len, ok = 0, m, sz; snprintf(p, sizeof p, "%s/%s", app_dir, name);
+    unsigned char *b = (unsigned char *)slurp(p, &len); if (!b) return 0;
+    if (len >= 8) {
+        memcpy(&m, b, 4); memcpy(&sz, b + 4, 4); int k = m == CFG_MAGIC2 ? 4 : 0;
+        if ((m == CFG_MAGIC || k) && sz >= 900 && sz < 65536 && len >= 8 + sz + k) {
+            unsigned int s = 0; if (k) memcpy(&s, b + 8 + sz, 4);
+            if (!k || s == somme(b + 8, sz)) { memcpy(&cfg, b + 8, sz < (int)sizeof cfg ? sz : (int)sizeof cfg); ok = 1; }   // un fichier plus ancien est plus court : le reste garde sa valeur par defaut
+        }
+    }
+    free(b); return ok;
 }
 static void lim(int *v, int a, int b) { if (*v < a) *v = a; if (*v > b) *v = b; }
-void cfg_load(void) {
+static void cfg_defaults(void) {
     memset(&cfg, 0, sizeof cfg);
     cfg.night = 2; cfg.repeat = 1; cfg.autoplay = 1; cfg.gps = 1; cfg.mode7 = 1; cfg.alert = 1; cfg.beep = 1; cfg.zoom = 2; cfg.autooff = 1; cfg.conso = 90; cfg.tank = 58; cfg.voix = 1; cfg.fondu = 4; cfg.hsv[0] = 357; cfg.hsv[1] = 84; cfg.hsv[2] = 82; cfg.zones = cfg.pause = cfg.trace = cfg.paroles = 1; cfg.ecran = 2;
-    if (!cfg_read("probe.cfg")) cfg_read("probe.tmp");           // contact coupe juste avant le renommage
-    cfg.last[511] = 0; cfg.map[63] = 0; lim(&cfg.nfav, 0, 8); lim(&cfg.nrec, 0, 6); cfg.dest.name[47] = 0;
+    cfg.voixvol = 2; cfg.aide = 1;
+}
+static void cfg_check(void) {                                   // un reglage hors limites ne doit jamais faire planter
+    cfg.last[511] = 0; cfg.map[63] = 0; lim(&cfg.nfav, 0, 8); lim(&cfg.nrec, 0, 6); cfg.dest.name[47] = 0; cfg.prenom[23] = 0; cfg.queue[255] = 0;
     for (int i = 0; i < 8; i++) cfg.fav[i].name[27] = 0;
     for (int i = 0; i < 6; i++) cfg.rec[i].name[47] = 0;
+    for (int i = 0; i < 4; i++) cfg.step[i].name[47] = 0;
     lim(&cfg.theme, 0, 3); lim(&cfg.car, 0, 6); lim(&cfg.night, 0, 4); lim(&cfg.eq, 0, 6); lim(&cfg.repeat, 0, 2); lim(&cfg.gps, 0, 2); lim(&cfg.scene, 0, 7); lim(&cfg.zoom, 0, 9);
-    lim(&cfg.conso, 40, 200); lim(&cfg.tank, 30, 90); if (cfg.fuelm < 0) cfg.fuelm = 0;
-    lim(&cfg.route, 0, 2); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 4); lim(&cfg.paroles, 0, 2); lim(&cfg.ecran, 0, 3); lim(&cfg.gros, 0, 2); lim(&cfg.facade, 0, 2); cfg.queue[255] = 0;
+    lim(&cfg.conso, 40, 200); lim(&cfg.tank, 30, 90); if (cfg.fuelm < 0) cfg.fuelm = 0; if (cfg.lastpos < 0) cfg.lastpos = 0; lim(&cfg.odom, 0, 999);
+    lim(&cfg.route, 0, 2); lim(&cfg.nstep, 0, 4); lim(&cfg.fondu, 0, 6); lim(&cfg.meteo, 0, 4); lim(&cfg.paroles, 0, 2); lim(&cfg.ecran, 0, 3); lim(&cfg.gros, 0, 2); lim(&cfg.facade, 0, 2);
+    lim(&cfg.eco, 0, 2); lim(&cfg.depart, 0, 3); lim(&cfg.dernier, 0, 3); lim(&cfg.aide, 0, 2); lim(&cfg.voixvol, 0, 4); if (cfg.jours < 0) cfg.jours = 0;
     lim(&cfg.hsv[0], 0, 359); lim(&cfg.hsv[1], 0, 100); lim(&cfg.hsv[2], 10, 100);
     for (int i = 0; i < 5; i++) lim(&cfg.band[i], -12, 12);
-    for (int i = 0; i < 4; i++) cfg.step[i].name[47] = 0;
-    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff, &cfg.voix, &cfg.zones, &cfg.pause, &cfg.trace}; for (int i = 0; i < 12; i++) *b[i] = !!*b[i];
+    int *b[] = {&cfg.scan, &cfg.shuffle, &cfg.autoplay, &cfg.mode7, &cfg.alert, &cfg.beep, &cfg.loud, &cfg.autooff, &cfg.voix, &cfg.zones, &cfg.pause, &cfg.trace, &cfg.going}; for (int i = 0; i < 13; i++) *b[i] = !!*b[i];
     if (!(cfg.odo >= 0 && cfg.odo < 1e7f)) cfg.odo = 0;
     if (!(cfg.best >= 0 && cfg.best < 100)) cfg.best = 0;
 }
-void cfg_save(void) {
-    static Config old; static int known; if (known && !memcmp(&old, &cfg, sizeof cfg)) return;   // rien de neuf : on menage la carte memoire
+static int ecris(const char *p, const void *a, int na, const void *b, int nb, const void *c, int nc);
+void cfg_load(void) {
     char p[300], q[300]; snprintf(p, sizeof p, "%s/probe.cfg", app_dir); snprintf(q, sizeof q, "%s/probe.tmp", app_dir);
-    int fd = sceIoOpen(q, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777), m = CFG_MAGIC, sz = sizeof cfg;
-    if (fd < 0) return;
-    int ok = sceIoWrite(fd, &m, 4) == 4 && sceIoWrite(fd, &sz, 4) == 4 && sceIoWrite(fd, &cfg, sz) == sz;
-    sceIoClose(fd);
-    if (!ok) return;
-    old = cfg; known = 1;
-    sceIoRemove(p);                                              // pas de fichier tronque si le contact est coupe
-    if (sceIoRename(q, p) < 0 && (fd = sceIoOpen(p, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777)) >= 0) {
-        sceIoWrite(fd, &m, 4); sceIoWrite(fd, &sz, 4); sceIoWrite(fd, &cfg, sz); sceIoClose(fd);
+    cfg_defaults();
+    if (cfg_read("probe.cfg")) cfg_check();
+    else if (cfg_read("probe.tmp")) { cfg_check(); sceIoRemove(p); sceIoRename(q, p); }        // contact coupe entre les deux renommages : on finit le travail
+    else {
+        int fd, existe = (fd = sceIoOpen(p, PSP_O_RDONLY, 0777)) >= 0; if (existe) sceIoClose(fd);
+        cfg_defaults();
+        if (cfg_read("probe.bak")) {                              // la copie de secours remplace tout de suite le fichier abime, et reste la
+            cfg_check(); int m = CFG_MAGIC2, sz = sizeof cfg; unsigned int s = somme((const unsigned char *)&cfg, sz); ecris(p, (int[]){m, sz}, 8, &cfg, sz, &s, 4);
+            rapport("Reglages %s : repris de la copie de secours", existe ? "abimes" : "absents");
+        } else { if (existe) rapport("Reglages illisibles : remis a zero"); cfg_defaults(); cfg_check(); }
     }
 }
+void cfg_usine(void) {                                          // reglages d'usine : on garde les lieux, les compteurs, la musique et le trajet
+    Config k = cfg; cfg_defaults();
+    memcpy(cfg.last, k.last, sizeof cfg.last); cfg.lastpos = k.lastpos; memcpy(cfg.map, k.map, sizeof cfg.map); memcpy(cfg.queue, k.queue, sizeof cfg.queue);
+    cfg.nfav = k.nfav; memcpy(cfg.fav, k.fav, sizeof cfg.fav); cfg.nrec = k.nrec; memcpy(cfg.rec, k.rec, sizeof cfg.rec);
+    cfg.odo = k.odo; cfg.odom = k.odom; cfg.conso = k.conso; cfg.tank = k.tank; cfg.fuelm = k.fuelm; cfg.best = k.best;
+    cfg.going = k.going; cfg.dest = k.dest; cfg.nstep = k.nstep; memcpy(cfg.step, k.step, sizeof cfg.step);
+    memcpy(cfg.prenom, k.prenom, sizeof cfg.prenom); cfg.jours = k.jours; cfg.jour = k.jour; cfg.dernier = k.dernier;
+    cfg_check();
+}
+static int ecris(const char *p, const void *a, int na, const void *b, int nb, const void *c, int nc) {
+    int fd = sceIoOpen(p, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777); if (fd < 0) return 0;
+    int ok = sceIoWrite(fd, a, na) == na && sceIoWrite(fd, b, nb) == nb && sceIoWrite(fd, c, nc) == nc; sceIoClose(fd); return ok;
+}
+// ecrit name.tmp, puis name devient name.bak et name.tmp devient name : jamais de fichier a moitie ecrit
+static int remplace(const char *dir, const char *name, const void *a, int na, const void *b, int nb, const void *c, int nc) {
+    char p[300], q[310], k[310]; snprintf(p, sizeof p, "%s/%s", dir, name); snprintf(q, sizeof q, "%s.tmp", p); snprintf(k, sizeof k, "%s.bak", p);
+    if (!strcmp(name, "probe.cfg")) { snprintf(q, sizeof q, "%s/probe.tmp", dir); snprintf(k, sizeof k, "%s/probe.bak", dir); }
+    if (!ecris(q, a, na, b, nb, c, nc)) { sceIoRemove(q); return 0; }
+    sceIoRemove(k); if (sceIoRename(p, k) < 0) sceIoRemove(p);
+    if (sceIoRename(q, p) >= 0) return 1;
+    int ok = ecris(p, a, na, b, nb, c, nc); sceIoRemove(q); return ok;   // carte qui refuse le renommage : ecriture directe
+}
+int file_put(const char *name, const void *b, int n) { return remplace(app_dir, name, b, n, "", 0, "", 0); }
+char *file_get(const char *name, int *len) {                    // le fichier, ou sa copie de secours s'il manque
+    char p[300]; snprintf(p, sizeof p, "%s/%s", app_dir, name); char *b = slurp(p, len); if (b) return b;
+    snprintf(p, sizeof p, "%s/%s.bak", app_dir, name); return slurp(p, len);
+}
+char *file_get_ok(const char *name, int *len, unsigned int m1, unsigned int m2) {   // idem, mais il doit commencer par la bonne marque
+    char p[300]; int abime = 0;
+    for (int i = 0; i < 2; i++) {
+        snprintf(p, sizeof p, i ? "%s/%s.bak" : "%s/%s", app_dir, name);
+        char *b = slurp(p, len); unsigned int m = 0; if (b && *len >= 4) memcpy(&m, b, 4);
+        if (b && (m == m1 || m == m2)) { if (abime) rapport("%s abime : repris de la copie de secours", name); return b; }
+        if (b) abime = 1; free(b);
+    }
+    if (abime) rapport("%s illisible : remis a zero", name); return 0;
+}
+void (*cfg_filtre)(Config *c);                                 // la demo y remet ce qu'elle a change pour un moment
+void cfg_save(void) {
+    static Config old, c; static int known; c = cfg; if (cfg_filtre) cfg_filtre(&c);
+    if (known && !memcmp(&old, &c, sizeof c)) return;          // rien de neuf : on menage la carte memoire
+    int m = CFG_MAGIC2, sz = sizeof c; unsigned int s = somme((const unsigned char *)&c, sz);
+    if (remplace(app_dir, "probe.cfg", (int[]){m, sz}, 8, &c, sz, &s, 4)) { old = c; known = 1; }
+}
+
+// ---------- rapport de problemes : rapport.txt, une ligne datee par souci, sans doublon ----------
+#define NRQ 8
+static char rq[NRQ][120]; static volatile int rq_w, rq_r; static unsigned int vus[48]; static int nvus; int rapport_n;
+void rapport(const char *fmt, ...) {                            // appelable depuis n'importe quel fil : la boucle principale ecrit
+    char m[120]; va_list a; va_start(a, fmt); vsnprintf(m, sizeof m, fmt, a); va_end(a);
+    unsigned int h = somme((const unsigned char *)m, strlen(m)); int k = nvus; if (k >= 48) return;     // 48 soucis differents par demarrage, pas plus
+    for (int i = 0; i < k; i++) if (vus[i] == h) return; vus[k] = h; nvus = k + 1;
+    int w = rq_w; if (w - rq_r >= NRQ) return; snprintf(rq[w % NRQ], sizeof rq[0], "%s", m); rq_w = w + 1; rapport_n++;
+}
+void rapport_ecris(void) {
+    if (rq_r == rq_w) return;
+    char p[300], q[300], l[160]; snprintf(p, sizeof p, "%s/rapport.txt", app_dir);
+    int fd = sceIoOpen(p, PSP_O_RDONLY, 0777), sz = 0; if (fd >= 0) { sz = sceIoLseek32(fd, 0, PSP_SEEK_END); sceIoClose(fd); }
+    if (sz > 32000) { snprintf(q, sizeof q, "%s/rapport.old", app_dir); sceIoRemove(q); sceIoRename(p, q); }   // on garde la fin de l'histoire
+    fd = sceIoOpen(p, PSP_O_WRONLY | PSP_O_CREAT, 0777); if (fd < 0) { rq_r = rq_w; return; }
+    sceIoLseek32(fd, 0, PSP_SEEK_END); ScePspDateTime d; sceRtcGetCurrentClockLocalTime(&d);
+    while (rq_r != rq_w) { int n = snprintf(l, sizeof l, "%04d-%02d-%02d %02d:%02d  %s\r\n", d.year, d.month, d.day, d.hour, d.minute, rq[rq_r % NRQ]); sceIoWrite(fd, l, n); rq_r++; }
+    sceIoClose(fd);
+}
+int rapport_lis(char l[][100], int max) {                         // les dernieres lignes, la plus recente d'abord
+    char p[300]; int len, n = 0; snprintf(p, sizeof p, "%s/rapport.txt", app_dir); char *b = slurp(p, &len); if (!b) return 0;
+    for (char *e = b + len; e > b && n < max;) {
+        while (e > b && (e[-1] == '\n' || e[-1] == '\r')) *--e = 0;
+        char *s = e; while (s > b && s[-1] != '\n') s--;
+        if (*s) { snprintf(l[n], 100, "%s", s); n++; } e = s;
+    }
+    free(b); return n;
+}
+void rapport_efface(void) { char p[300]; snprintf(p, sizeof p, "%s/rapport.txt", app_dir); sceIoRemove(p); rapport_n = 0; nvus = 0; }

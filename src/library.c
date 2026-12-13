@@ -38,10 +38,12 @@ static void scan(const char *path, int depth) {
         if (e.d_name[0] != '.') {
             snprintf(buf, sizeof buf, "%s/%s", path, e.d_name);
             if (FIO_S_ISDIR(e.d_stat.st_mode)) { if (depth < 7 && !skip(buf)) { char **q = realloc(sub, (nsub + 1) * sizeof *sub); if (q) { sub = q; sub[nsub++] = strdup(buf); } } }
-            else if (is_music(e.d_name) && ntracks < MAXT && ndirs < MAXD) {
-                Track *t = &tracks[ntracks++]; memset(t, 0, sizeof *t); t->path = strdup(buf); t->dir = ndirs; t->size = e.d_stat.st_size; t->ti = t->ar = t->al = "";
-                t->h = hraw(buf); t->h2 = htail(buf, 2); t->h1 = htail(buf, 1);
-            } else if (is_list(e.d_name) && nlists < MAXL) lists[nlists++] = strdup(buf);
+            else if (is_music(e.d_name)) {
+                if (ntracks >= MAXT || ndirs >= MAXD) rapport("Plus de %d morceaux ou de %d dossiers : les suivants sont ignores", MAXT, MAXD);
+                else if (!(tracks[ntracks].path = strdup(buf))) rapport("Memoire pleine pendant la lecture des disques");
+                else { Track *t = &tracks[ntracks++]; char *pa = t->path; memset(t, 0, sizeof *t); t->path = pa; t->dir = ndirs; t->size = e.d_stat.st_size; t->ti = t->ar = t->al = "";
+                    t->h = hraw(buf); t->h2 = htail(buf, 2); t->h1 = htail(buf, 1); }
+            } else if (is_list(e.d_name)) { if (nlists < MAXL && (lists[nlists] = strdup(buf))) nlists++; else rapport("Plus de %d listes M3U : les suivantes sont ignorees", MAXL); }
         }
         memset(&e, 0, sizeof e);
     }
@@ -73,12 +75,6 @@ char *slurp(const char *p, int *len) {
     MFile f; if (mf_open(&f, p) < 0) return 0;
     char *b = f.size > 0 && f.size < 4000000 ? malloc(f.size + 1) : 0; if (b && mf_read(&f, b, f.size) != f.size) { free(b); b = 0; }
     if (b) { b[f.size] = 0; *len = f.size; } mf_close(&f); return b;
-}
-int file_put(const char *name, const void *b, int n) {        // fichier provisoire puis renommage : jamais a moitie ecrit
-    char p[300], q[300]; snprintf(p, sizeof p, "%s/%s", app_dir, name); snprintf(q, sizeof q, "%s/lib.tmp", app_dir);
-    int fd = sceIoOpen(q, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777); if (fd < 0) return 0;
-    int ok = sceIoWrite(fd, b, n) == n; sceIoClose(fd); if (!ok) return 0;
-    sceIoRemove(p); return sceIoRename(q, p) >= 0;
 }
 
 // ---------- listes M3U ----------
@@ -154,10 +150,10 @@ int rep_get(const char *q, int t, int *ms) {
     return -1;
 }
 static void eco_load(void) {
-    char p[300]; int len; snprintf(p, sizeof p, "%s/ecoutes.dat", app_dir); int *b = (int *)slurp(p, &len);
+    int len, *b = (int *)file_get_ok("ecoutes.dat", &len, ECO2_MAGIC, ECO_MAGIC);
     int pas = b && len >= 4 ? b[0] == ECO2_MAGIC ? 3 : b[0] == ECO_MAGIC ? 2 : 0 : 0;
     if (pas) for (int i = 1; i + pas <= len / 4; i += pas) { int t = by_path(b[i]); if (t >= 0 && b[i + 1] > 0 && b[i + 1] < 1000000) { tracks[t].plays = b[i + 1]; tracks[t].vu = pas == 3 && b[i + 2] > 0 ? b[i + 2] : 0; } } free(b);
-    snprintf(p, sizeof p, "%s/reprises.dat", app_dir); b = (int *)slurp(p, &len);
+    b = (int *)file_get_ok("reprises.dat", &len, REP_MAGIC, REP_MAGIC);
     if (b && len >= 4 && b[0] == REP_MAGIC) { nrep = (len - 4) / sizeof *rep; if (nrep > MAXREP) nrep = MAXREP; memcpy(rep, b + 1, nrep * sizeof *rep); for (int i = 0; i < nrep; i++) if (rep[i].ms < 0) rep[i].ms = 0; } free(b);
 }
 // ---------- notes sur 5 ----------
@@ -169,7 +165,7 @@ int lib_best(int *out) {
     return n;
 }
 static void note_load(void) {
-    char p[300]; int len; snprintf(p, sizeof p, "%s/notes.dat", app_dir); int *b = (int *)slurp(p, &len);
+    int len, *b = (int *)file_get_ok("notes.dat", &len, NOTE_MAGIC, NOTE_MAGIC);
     if (b && len >= 4 && b[0] == NOTE_MAGIC) for (int i = 1; i + 2 <= len / 4; i += 2) { int t = by_path(b[i]); if (t >= 0 && b[i + 1] >= 0 && b[i + 1] <= 5) tracks[t].note = b[i + 1]; }
     free(b);
 }
@@ -257,9 +253,11 @@ void lib_queue(const char *q, int t) {
 
 void lib_scan(void) {
     tracks = malloc(MAXT * sizeof *tracks); dirs = malloc(MAXD * sizeof *dirs);
+    if (!tracks || !dirs) { free(tracks); free(dirs); tracks = malloc(sizeof *tracks); dirs = malloc(sizeof *dirs); rapport("Memoire pleine : musique non lue"); lib_done = 1; return; }
     scan("ms0:/MUSIC", 0); scan("ms0:/PSP/MUSIC", 0); scan("ms0:", 0);
     for (int i = 0; i < ntracks; i++) { unsigned int k = tracks[i].h & 16383; while (slot[k]) k = (k + 1) & 16383; slot[k] = i + 1; }
-    char p[300]; int *l = malloc((ntracks + 1) * sizeof *l); snprintf(p, sizeof p, "%s/favoris.m3u", app_dir);
+    char p[310]; int *l = malloc((ntracks + 1) * sizeof *l); snprintf(p, sizeof p, "%s/favoris.m3u", app_dir);
+    { int fd = sceIoOpen(p, PSP_O_RDONLY, 0777); if (fd >= 0) sceIoClose(fd); else strcat(p, ".bak"); }   // favoris perdus : la copie de secours
     if (l) { int n = m3u(p, l, ntracks); for (int i = 0; i < n; i++) tracks[l[i]].fav = 1; free(l); }
     idx_load(); eco_load(); note_load();
     SceUID t = sceKernelCreateThread("titres", indexer, 0x48, 0x8000, PSP_THREAD_ATTR_USER, 0); if (t >= 0) sceKernelStartThread(t, 0, 0);
