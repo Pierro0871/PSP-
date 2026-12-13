@@ -1013,7 +1013,7 @@ static void draw_route(const View *v) {
     for (int pass = 0; pass < 2; pass++) for (int i = rt_seg; i < rt_n - 1; i++) {
         int x0 = rt_pts[i].x, y0 = rt_pts[i].y;
         if (i == rt_seg) { float l = rt_pts[i + 1].d - rt_pts[i].d, f = l > 0 ? (rt_done - rt_pts[i].d) / l : 0; x0 += (rt_pts[i + 1].x - x0) * f; y0 += (rt_pts[i + 1].y - y0) * f; }
-        map_line(v, x0, y0, rt_pts[i + 1].x, rt_pts[i + 1].y, pass ? 5 : 9, pass ? 2 : 4, pass ? M_ROUTE : M_ROUTE2);
+        map_line(v, x0, y0, rt_pts[i + 1].x, rt_pts[i + 1].y, pass ? 8 : 14, pass ? 3 : 6, pass ? M_ROUTE : M_ROUTE2);   // violet vif, large : rien d'autre sur la carte ni sur les photos n'a cette couleur
     }
     clip_reset();
 }
